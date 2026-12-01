@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { navyItemClass } from '../styles';
+import { interactiveClass, navyItemClass } from '../styles';
 
 const repoUrl = 'https://github.com/Axjer/WhatTheHack';
 
@@ -15,21 +15,27 @@ function GitHubMark() {
 export default function Footer() {
   return (
     <footer className="bg-navy text-surface-raised">
-      {/* 手機：logo 與 GitHub 一排、免責聲明在下；桌面：三者同一排、垂直置中 */}
-      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-x-6 gap-y-3 px-4 py-5 md:grid-cols-[auto_1fr_auto] md:gap-x-10 md:px-6 md:py-4">
-        <Link to="/" className={`${navyItemClass} col-start-1 row-start-1 justify-self-start px-2 py-1 text-xl font-bold`}>
+      {/* logo、一句提醒（連到來源與說明頁的免責聲明段落）與 GitHub 排成一排、垂直置中 */}
+      <div className="mx-auto grid max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-3 md:gap-x-8 md:px-6 md:py-4">
+        <Link to="/" className={`${navyItemClass} px-2 py-1 text-xl font-bold`}>
           駭你好
         </Link>
-        <p className="col-span-2 row-start-2 text-sm leading-relaxed text-surface-raised/80 md:col-span-1 md:col-start-2 md:row-start-1">
-          <span className="block">本站的判定結果僅供參考，是依據公開的惡意網址清單與網址本身的可疑特徵比對而來。</span>
-          <span className="block">「查無紀錄」不代表網址安全，「可疑」與「已知惡意」也不保證完全準確。</span>
+        <p className="text-sm text-surface-raised/80">
+          判定結果僅供參考，詳見
+          {/* 深藍底上的文字連結：白字加底線、不加陰影；hover 變淡 */}
+          <Link
+            to="/about#disclaimer"
+            className={`${interactiveClass} inline-block rounded-sm text-surface-raised underline underline-offset-4 hover:text-surface-raised/70 focus-visible:outline-surface-raised`}
+          >
+            免責聲明
+          </Link>
         </p>
         <a
           href={repoUrl}
           aria-label="GitHub 專案原始碼"
           target="_blank"
           rel="noopener noreferrer"
-          className={`${navyItemClass} col-start-2 row-start-1 p-2 md:col-start-3`}
+          className={`${navyItemClass} p-2`}
         >
           <GitHubMark />
         </a>
