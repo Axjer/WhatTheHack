@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AboutPage from './AboutPage';
@@ -137,6 +138,105 @@ describe('來源與說明頁', () => {
       const id = link.getAttribute('href')!.slice(1);
       expect(document.getElementById(id)?.tagName).toBe('SECTION');
     }
+  });
+});
+
+describe('目錄標出目前在看的段落', () => {
+  const toc = () => screen.getByRole('navigation', { name: '本頁目錄', hidden: true });
+  const current = () =>
+    within(toc())
+      .getAllByRole('link', { hidden: true })
+      .filter((link) => link.getAttribute('aria-current') === 'location')
+      .map((link) => link.textContent);
+
+  /** 模擬各段落的頂端位置（相對視窗頂端，px） */
+  function placeSections(tops: Record<string, number>) {
+    for (const [id, top] of Object.entries(tops)) {
+      vi.spyOn(document.getElementById(id)!, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect);
+    }
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it('一開始標出第一段', () => {
+    renderPage();
+    expect(current()).toEqual(['網址分析怎麼判定']);
+  });
+
+  it('從別頁帶著段落錨點進來時，標出那一段', () => {
+    // jsdom 沒有 scrollIntoView：裝上模擬版，afterEach 拿掉
+    Element.prototype.scrollIntoView = vi.fn();
+    renderPage('/about#intel');
+    expect(current()).toEqual(['最新情資怎麼整理']);
+  });
+
+  it('快捲到底時，最後幾段較短的段落也會依序標出（不會跳過「隱私」）', () => {
+    renderPage();
+    // 視窗高 768px（jsdom 預設），頁面總高 3000px：最多捲到 2232px
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
+    const scrollTo = (y: number) => {
+      vi.spyOn(window, 'scrollY', 'get').mockReturnValue(y);
+      fireEvent.scroll(window);
+    };
+
+    // 離底部還有半個視窗：「隱私」頂端在畫面中間偏上，「免責聲明」還在下方
+    placeSections({ verdict: -2000, intel: -1400, sources: -700, privacy: 300, disclaimer: 700 });
+    scrollTo(1848);
+    expect(current()).toEqual(['隱私']);
+
+    // 捲到底：「免責聲明」整段都在畫面裡
+    placeSections({ verdict: -2400, intel: -1800, sources: -1100, privacy: -100, disclaimer: 300 });
+    scrollTo(2232);
+    expect(current()).toEqual(['免責聲明']);
+  });
+
+  it('點了某一項之後拖曳捲軸（按下滑鼠）也算自己捲動', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(within(toc()).getByRole('link', { name: '隱私', hidden: true }));
+    placeSections({ verdict: -900, intel: 100, sources: 800, privacy: 1500, disclaimer: 2000 });
+
+    fireEvent.pointerDown(window);
+    fireEvent.scroll(window);
+
+    expect(current()).toEqual(['最新情資怎麼整理']);
+  });
+
+  it('點目錄的某一項，那一項立刻標為目前位置', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(within(toc()).getByRole('link', { name: '隱私', hidden: true }));
+
+    expect(current()).toEqual(['隱私']);
+  });
+
+  it('捲動時，標出頂端已捲過視窗上方三成的最後一段', () => {
+    renderPage();
+    placeSections({ verdict: -1200, intel: -300, sources: 150, privacy: 900, disclaimer: 1400 });
+
+    fireEvent.scroll(window);
+
+    expect(current()).toEqual(['資料來源']);
+  });
+
+  it('點了某一項之後，要等使用者自己捲動才換回依位置標示', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(within(toc()).getByRole('link', { name: '隱私', hidden: true }));
+    placeSections({ verdict: -2000, intel: -1500, sources: -800, privacy: 0, disclaimer: 120 });
+
+    // 點擊後頁面捲過去產生的捲動事件：仍標「隱私」
+    fireEvent.scroll(window);
+    expect(current()).toEqual(['隱私']);
+
+    // 使用者自己用滾輪捲動：改依位置標示
+    fireEvent.wheel(window);
+    fireEvent.scroll(window);
+    expect(current()).toEqual(['免責聲明']);
   });
 });
 

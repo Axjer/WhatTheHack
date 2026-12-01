@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import type { Verdict } from '../analysis/analyzeUrl';
 import ExternalIcon from '../components/ExternalIcon';
@@ -299,21 +299,96 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
   );
 }
 
-/** 桌面版左側固定的本頁目錄；手機版不顯示（內容由上往下讀即可） */
-function TableOfContents() {
+/** 段落頂端捲過視窗高度這個比例的位置，就算「目前在看」這一段 */
+const activeLineRatio = 0.3;
+
+/**
+ * 判斷「目前在看」的那條線（相對視窗頂端，px）。平常在視窗高度的三成；
+ * 離頁面底部不到一個視窗高時，線逐漸往下移，捲到底時移到視窗底部。
+ * 最後幾段（隱私、免責聲明）較短，頂端可能還沒碰到三成的線頁面就捲到底了，這樣它們也會依序輪到。
+ */
+function activeLinePosition(): number {
+  const viewport = window.innerHeight;
+  const { scrollHeight } = document.documentElement;
+  const base = viewport * activeLineRatio;
+  if (scrollHeight <= viewport) return base;
+  const remaining = Math.max(0, scrollHeight - viewport - window.scrollY);
+  const progress = Math.min(1, Math.max(0, 1 - remaining / viewport));
+  return base + (viewport - base) * progress;
+}
+
+/** 依捲動位置找出目前在看的段落：頂端已經碰到判斷線的最後一段 */
+function sectionAtScrollPosition(): SectionId {
+  const line = activeLinePosition();
+  let found: SectionId = sections[0].id;
+  for (const { id } of sections) {
+    const top = document.getElementById(id)?.getBoundingClientRect().top;
+    if (top !== undefined && top <= line) found = id;
+  }
+  return found;
+}
+
+/**
+ * 目錄標出目前在看的段落：依捲動位置決定。點了目錄某一項（或網址帶著段落錨點）就先標那一段，
+ * 直到使用者自己捲動（滾輪、觸控、鍵盤、按下滑鼠拖曳捲軸）才改回依位置標示，避免點較短的最後幾段時被標成別段。
+ */
+function useActiveSection(linked: SectionId | null) {
+  const [active, setActive] = useState<SectionId>(linked ?? sections[0].id);
+  const pinned = useRef<SectionId | null>(linked);
+
+  const select = (id: SectionId) => {
+    pinned.current = id;
+    setActive(id);
+  };
+
+  // 停在本頁時網址的段落錨點改變（例如上一頁／下一頁）：改標那一段
+  useEffect(() => {
+    if (linked) select(linked);
+  }, [linked]);
+
+  useEffect(() => {
+    const update = () => {
+      if (!pinned.current) setActive(sectionAtScrollPosition());
+    };
+    const unpin = () => {
+      pinned.current = null;
+    };
+    const userScrollEvents = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    window.addEventListener('scroll', update, { passive: true });
+    for (const name of userScrollEvents) window.addEventListener(name, unpin, { passive: true });
+    // 重新整理後瀏覽器可能還原了捲動位置：不在頂端時先算一次
+    if (window.scrollY > 0) update();
+    return () => {
+      window.removeEventListener('scroll', update);
+      for (const name of userScrollEvents) window.removeEventListener(name, unpin);
+    };
+  }, []);
+
+  return [active, select] as const;
+}
+
+/** 桌面版左側固定的本頁目錄；手機版不顯示（內容由上往下讀即可）。目前在看的段落用主色深藍標出 */
+function TableOfContents({ active, onSelect }: { active: SectionId; onSelect: (id: SectionId) => void }) {
   return (
     <nav aria-label="本頁目錄" className="hidden lg:block">
       <ul className="sticky top-8 flex flex-col gap-1 border-l-2 border-primary/15">
-        {sections.map(({ id, title }) => (
-          <li key={id}>
-            <a
-              href={`#${id}`}
-              className={`${interactiveClass} -ml-0.5 block border-l-2 border-transparent py-1.5 pl-4 text-text-secondary hover:border-primary hover:text-primary-hover focus-visible:outline-primary`}
-            >
-              {title}
-            </a>
-          </li>
-        ))}
+        {sections.map(({ id, title }) => {
+          const current = id === active;
+          return (
+            <li key={id}>
+              <a
+                href={`#${id}`}
+                aria-current={current ? 'location' : undefined}
+                onClick={() => onSelect(id)}
+                className={`${interactiveClass} -ml-0.5 block border-l-2 py-1.5 pl-4 hover:border-primary hover:text-primary-hover focus-visible:outline-primary ${
+                  current ? 'border-primary text-primary' : 'border-transparent text-text-secondary'
+                }`}
+              >
+                {title}
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
@@ -329,6 +404,8 @@ export default function AboutPage() {
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash]);
+  const linkedSection = sections.find((section) => `#${section.id}` === hash)?.id ?? null;
+  const [activeSection, selectSection] = useActiveSection(linkedSection);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-10 md:px-6 md:py-16">
@@ -340,7 +417,7 @@ export default function AboutPage() {
       </div>
 
       <div className="mt-10 grid gap-12 md:mt-14 lg:grid-cols-[12rem_1fr] lg:gap-16">
-        <TableOfContents />
+        <TableOfContents active={activeSection} onSelect={selectSection} />
 
         <div className="flex max-w-3xl min-w-0 flex-col gap-14 md:gap-20">
           <Section id="verdict">
