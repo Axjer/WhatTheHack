@@ -92,8 +92,7 @@ export default function AnalyzePage() {
             </button>
           </div>
           <p id={hintId} className="mt-2 text-sm text-text-secondary">
-            只支援網址（<span className="font-mono">http://</span> 或 <span className="font-mono">https://</span>）・
-            輸入內容只在你的瀏覽器內比對，不會送出或儲存
+            只支援網址（<span className="font-mono">http://</span> 或 <span className="font-mono">https://</span>）
           </p>
           {listUpdatedAt && (
             <p className="mt-1 text-sm text-text-secondary">清單更新於：{formatTaipeiTime(listUpdatedAt)}</p>
