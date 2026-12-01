@@ -43,6 +43,14 @@
 }
 
 @layer base {
+  /*
+   * 頁面以外的區域（手機瀏覽器工具列後方、往上／往下拉過頭時露出的部分）顯示 html 的底色：
+   * 用導覽列與頁尾的海軍藍，頁面上下兩端看起來都接著深藍，不會在頁尾下方露出一截白色。頁面內容由 body 的冷白底蓋住。
+   */
+  html {
+    background-color: var(--color-navy);
+  }
+
   body {
     background-color: var(--color-surface);
     color: var(--color-text-primary);
