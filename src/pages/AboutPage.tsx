@@ -302,18 +302,28 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
 /** 段落頂端捲過視窗高度這個比例的位置，就算「目前在看」這一段 */
 const activeLineRatio = 0.3;
 
-/** 依捲動位置找出目前在看的段落 */
+/**
+ * 判斷「目前在看」的那條線（相對視窗頂端，px）。平常在視窗高度的三成；
+ * 離頁面底部不到一個視窗高時，線逐漸往下移，捲到底時移到視窗底部。
+ * 最後幾段（隱私、免責聲明）較短，頂端可能還沒碰到三成的線頁面就捲到底了，這樣它們也會依序輪到。
+ */
+function activeLinePosition(): number {
+  const viewport = window.innerHeight;
+  const { scrollHeight } = document.documentElement;
+  const base = viewport * activeLineRatio;
+  if (scrollHeight <= viewport) return base;
+  const remaining = Math.max(0, scrollHeight - viewport - window.scrollY);
+  const progress = Math.min(1, Math.max(0, 1 - remaining / viewport));
+  return base + (viewport - base) * progress;
+}
+
+/** 依捲動位置找出目前在看的段落：頂端已經碰到判斷線的最後一段 */
 function sectionAtScrollPosition(): SectionId {
-  const line = window.innerHeight * activeLineRatio;
+  const line = activeLinePosition();
   let found: SectionId = sections[0].id;
   for (const { id } of sections) {
     const top = document.getElementById(id)?.getBoundingClientRect().top;
     if (top !== undefined && top <= line) found = id;
-  }
-  // 捲到底時，較短的最後一段頂端可能到不了那條線：直接標最後一段
-  const { scrollHeight } = document.documentElement;
-  if (scrollHeight > window.innerHeight && window.innerHeight + window.scrollY >= scrollHeight - 2) {
-    found = sections[sections.length - 1].id;
   }
   return found;
 }

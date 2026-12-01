@@ -173,6 +173,26 @@ describe('目錄標出目前在看的段落', () => {
     expect(current()).toEqual(['最新情資怎麼整理']);
   });
 
+  it('快捲到底時，最後幾段較短的段落也會依序標出（不會跳過「隱私」）', () => {
+    renderPage();
+    // 視窗高 768px（jsdom 預設），頁面總高 3000px：最多捲到 2232px
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
+    const scrollTo = (y: number) => {
+      vi.spyOn(window, 'scrollY', 'get').mockReturnValue(y);
+      fireEvent.scroll(window);
+    };
+
+    // 離底部還有半個視窗：「隱私」頂端在畫面中間偏上，「免責聲明」還在下方
+    placeSections({ verdict: -2000, intel: -1400, sources: -700, privacy: 300, disclaimer: 700 });
+    scrollTo(1848);
+    expect(current()).toEqual(['隱私']);
+
+    // 捲到底：「免責聲明」整段都在畫面裡
+    placeSections({ verdict: -2400, intel: -1800, sources: -1100, privacy: -100, disclaimer: 300 });
+    scrollTo(2232);
+    expect(current()).toEqual(['免責聲明']);
+  });
+
   it('點了某一項之後拖曳捲軸（按下滑鼠）也算自己捲動', async () => {
     const user = userEvent.setup();
     renderPage();
