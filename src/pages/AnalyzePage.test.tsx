@@ -126,6 +126,13 @@ describe('網址分析頁', () => {
     expect(screen.getAllByRole('textbox')[0]).toHaveAccessibleName('要查詢的網址');
   });
 
+  it('輸入框下方只提示支援的網址格式', async () => {
+    await setup();
+    expect(screen.getByRole('textbox', { name: '要查詢的網址' })).toHaveAccessibleDescription(
+      '只支援網址（http:// 或 https://）',
+    );
+  });
+
   it.each(['', '您的包裹 https://evil-login.example/pay 待領取', 'hxxps://evil-login[.]example/pay', 'someone@example.com'])(
     '「%s」不是網址 → 顯示「請輸入網址」且不顯示燈號',
     async (text) => {
