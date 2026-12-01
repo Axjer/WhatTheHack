@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import App from './App';
 
 function renderAt(path: string) {
@@ -69,10 +69,23 @@ describe('頁尾', () => {
       'href',
       'https://github.com/Axjer/WhatTheHack',
     );
-    expect(within(footer).getByText(/僅供參考/)).toBeInTheDocument();
-    expect(within(footer).getByText(/「查無紀錄」不代表網址安全/)).toBeInTheDocument();
-    expect(within(footer).queryByText(/免責聲明/)).not.toBeInTheDocument();
-    expect(within(footer).queryByText(/如有疑慮/)).not.toBeInTheDocument();
+    expect(footer).toHaveTextContent('判定結果僅供參考，詳見免責聲明');
+    expect(within(footer).getByRole('link', { name: '免責聲明' })).toHaveAttribute('href', '/about#disclaimer');
+    expect(within(footer).queryByText(/「查無紀錄」不代表網址安全/)).not.toBeInTheDocument();
+  });
+
+  it('點擊頁尾的「免責聲明」前往來源與說明頁的免責聲明段落', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderAt('/intel');
+
+    await user.click(within(screen.getByRole('contentinfo')).getByRole('link', { name: '免責聲明' }));
+
+    expect(screen.getByRole('heading', { level: 1, name: '來源與說明' })).toBeInTheDocument();
+    expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole('region', { name: '免責聲明' })]);
+    // jsdom 沒有 scrollIntoView：用完拿掉，不留給後面的測試
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('點擊頁尾的 logo 回到首頁', async () => {
