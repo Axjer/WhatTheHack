@@ -83,7 +83,7 @@ Issue 記錄在 GitHub 的 Axjer/WhatTheHack 儲存庫（使用 `gh` CLI 操作�
 - **輸入**：整個輸入（去除前後空白後）必須是單一網址，否則顯示「請輸入網址」且不給燈號。一次只分析一個網址。含文字的訊息、多個網址、已 defang 的網址都視為非網址。沒有 scheme 的網址（如 `evil.com`）自動補上 `http://`。
 - **正規化**：小寫、去除 `www.`、補 scheme、去除結尾 `/`。正規化與 defang 邏輯寫成純函式並以 Vitest 測試。
 - **流程**：使用者輸入網址 → 與惡意網址清單比對並自動檢查警訊 → 判定紅、黃、灰 → 給出分析報告。警訊在分析時自動檢查，只說明符合的項目，不逐項列出檢查結果。
-- **比對**：同時比對完整網址與網域；網域屬於共用平台（如 `drive.google.com`、`github.io`）或短網址服務（如 `bit.ly`）時只比對完整網址；例外是子網域一人一個的架站平台（`pages.dev`、`github.io`、`netlify.app` 等，清單見 `src/analysis/sharedPlatforms.ts` 的 `perUserSubdomainPlatforms`）：清單收錄的是某個使用者的整個子網域（只有網域、沒有路徑，如 ThreatFox 的 `scam-shop.pages.dev`）時，該子網域底下的網址以網域比對；平台本身、平台自己或多人共用的子網域（如 `gist.github.com`、MediaFire 的下載伺服器）與短網址不適用（#46）。比對完整網址時忽略網域前 `@` 之前的文字（瀏覽器實際連到的網址不含這段）。
+- **比對**：同時比對完整網址與網域；網域屬於共用平台（如 `drive.google.com`、`github.io`、`gitlab.com`、`t.me`、`discord.com`，完整清單見 `src/analysis/sharedPlatforms.ts`）或短網址服務（如 `bit.ly`）時只比對完整網址；例外是子網域一人一個的架站平台（`pages.dev`、`github.io`、`netlify.app` 等，清單見 `src/analysis/sharedPlatforms.ts` 的 `perUserSubdomainPlatforms`）：清單收錄的是某個使用者的整個子網域（只有網域、沒有路徑，如 ThreatFox 的 `scam-shop.pages.dev`）時，該子網域底下的網址以網域比對；平台本身、平台自己或多人共用的子網域（如 `gist.github.com`、MediaFire 的下載伺服器）與短網址不適用（#46）。比對完整網址時忽略網域前 `@` 之前的文字（瀏覽器實際連到的網址不含這段）。
 - **判定順序**：
   1. 在惡意網址清單中 → 已知惡意（技術細節中也列出符合的警訊）
   2. 否則符合任一警訊 → 可疑（以白話說明符合哪一項）

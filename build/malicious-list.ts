@@ -1,6 +1,7 @@
 import {
   listSources,
   normalizeUrl,
+  urlMatchKey,
   type ListSource,
   type MaliciousEntry,
   type MaliciousList,
@@ -100,10 +101,11 @@ export function buildMaliciousList({
 
 /**
  * 清單裡不重複的網址數（首頁數據卡的「已知惡意網址」）。
- * 清單的每一筆是「來源＋網址」，同一個網址被多個來源收錄（例如 URLhaus 與 ThreatFox）只算一筆。
+ * 清單的每一筆是「來源＋網址」，同一個網址被多個來源收錄（例如 URLhaus 與 ThreatFox）只算一筆；
+ * 「同一個」與網址分析的比對相同：不分 http／https，也不看網域前的 user@。
  */
 export function uniqueUrlCount(list: MaliciousList): number {
-  return new Set(list.entries.map((entry) => entry.url)).size;
+  return new Set(list.entries.map((entry) => urlMatchKey(entry.url) ?? entry.url)).size;
 }
 
 /** 上一份至少有這麼多筆才檢查資料是否殘缺：筆數少時自然波動大 */

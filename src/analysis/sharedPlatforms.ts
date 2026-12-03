@@ -63,6 +63,7 @@ export const sharedPlatforms: readonly string[] = [
   // 竊密程式把偷到的資料傳出去用的 Discord webhook、Telegram Bot API（ThreatFox 會收錄這類網址）；
   // discordapp.com 也涵蓋放檔案的 cdn.discordapp.com
   'discord.com',
+  'discord.gg', // 任何人都能建立的邀請連結
   'discordapp.com',
   'discordapp.net',
   'api.telegram.org',

@@ -182,6 +182,8 @@ describe('共用平台只比對完整網址', () => {
       'https://discord.com/api/v10/channels/123/messages',
       'https://discordapp.com/api/webhooks/456/def',
       'https://api.telegram.org/bot123:abc/sendDocument',
+      // 任何人都能建立的 Discord 邀請連結
+      'https://discord.gg/scam-airdrop',
     ].map((url) => ({ url, source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' }));
     const verdictOf = (input: string) => {
       const result = analyzeUrl(input, list);
@@ -198,6 +200,8 @@ describe('共用平台只比對完整網址', () => {
       'https://discord.com/invite/my-server',
       'https://discordapp.com/channels/1/2',
       'https://api.telegram.org/bot999:xyz/getMe',
+      'https://discord.gg/my-study-group',
+      'https://cdn.discordapp.com/attachments/1/2/notes.pdf',
     ])('同一服務的其他網址 → 查無紀錄（%s）', (input) => {
       expect(verdictOf(input)).toBe('no-record');
     });

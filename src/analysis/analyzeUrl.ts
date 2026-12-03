@@ -108,6 +108,14 @@ export function normalizeUrl(input: string): string | null {
 }
 
 /**
+ * 比對完整網址時用的鍵：不含 scheme 與網域前的 `user@`，網址分析把鍵相同的網址視為同一個。
+ * 不是單一網址時回傳 null。
+ */
+export function urlMatchKey(input: string): string | null {
+  return parseSingleUrl(input)?.matchKey ?? null;
+}
+
+/**
  * 以網域相符的紀錄。
  * - 短網址：任何人都能建立網址，只比對完整網址。
  * - 共用平台：只比對完整網址；例外是子網域一人一個的平台（perUserSubdomainPlatforms），

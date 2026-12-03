@@ -483,4 +483,23 @@ describe('uniqueUrlCount（首頁數據卡的「已知惡意網址」筆數）',
     };
     expect(uniqueUrlCount(list)).toBe(2);
   });
+
+  it('網址分析視為同一個的網址也只算一筆（http 與 https、網域前的 user@）', () => {
+    const entry = (url: string, source: ListSource) => ({
+      url,
+      source,
+      threat: 'malware' as const,
+      firstSeen: '2026-11-19T00:00:00.000Z',
+      lastSeen: '2026-11-19T00:00:00.000Z',
+    });
+    const list = {
+      sourceUpdatedAt: updatedAt({}),
+      entries: [
+        entry('http://x.example/a.exe', 'URLhaus'),
+        entry('https://x.example/a.exe', 'ThreatFox'),
+        entry('https://bank.example@x.example/a.exe', 'OpenPhish'),
+      ],
+    };
+    expect(uniqueUrlCount(list)).toBe(1);
+  });
 });
