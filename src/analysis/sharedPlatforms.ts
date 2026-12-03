@@ -38,3 +38,26 @@ export const sharedPlatforms: readonly string[] = [
   'weebly.com',
   'notion.site',
 ];
+
+/**
+ * 子網域一人（或一個專案）一個的架站平台：`scam-shop.pages.dev` 整個都屬於同一個人。
+ * 清單收錄的是這類平台上的整個子網域（只有網域、沒有路徑）時，該子網域底下的網址以網域比對。
+ * 不列子網域是平台自己的服務或多人共用的平台，例如 `gist.github.com`、`download1503.mediafire.com`、
+ * `public-api.wordpress.com`，以及整個公司共用一個子網域的 `sharepoint.com`。
+ * 每個都必須也在 sharedPlatforms 裡。
+ */
+export const perUserSubdomainPlatforms: readonly string[] = [
+  'web.app',
+  'firebaseapp.com',
+  'blogspot.com',
+  'github.io',
+  'gitlab.io',
+  'netlify.app',
+  'vercel.app',
+  'pages.dev',
+  'workers.dev',
+  'herokuapp.com',
+  'glitch.me',
+  'wixsite.com',
+  'notion.site',
+];

@@ -1,9 +1,9 @@
 // 帶 .ts 副檔名：每日資料整理腳本用 Node 直接執行時也會載入這個模組
-import { sharedPlatforms } from './sharedPlatforms.ts';
+import { perUserSubdomainPlatforms, sharedPlatforms } from './sharedPlatforms.ts';
 import { urlShorteners } from './urlShorteners.ts';
 
 /** 惡意網址清單的來源（每日由 GitHub Actions 合併） */
-export const listSources = ['URLhaus', 'OpenPhish'] as const;
+export const listSources = ['URLhaus', 'OpenPhish', 'ThreatFox'] as const;
 export type ListSource = (typeof listSources)[number];
 
 /** 來源標記的威脅類型；陣列順序即顯示順序 */
@@ -43,7 +43,7 @@ export type UrlAnalysis = {
   match: ListMatch;
   /** 網域屬於共用平台：只比對完整網址 */
   sharedPlatform: boolean;
-  /** 同一個網域有網址被收錄（共用平台一律為 false） */
+  /** 同一個網域有網址被收錄（共用平台只在整個子網域被收錄時為 true；短網址一律為 false） */
   domainReported: boolean;
   /** 正規化後的網址：小寫、去除 `www.`、補 scheme、去除結尾 `/` */
   normalizedUrl: string;
@@ -75,11 +75,9 @@ export function analyzeUrl(input: string, maliciousList: readonly MaliciousEntry
 
   const sharedPlatform = isUnder(url.hostname, sharedPlatforms);
   const shortener = isUnder(url.hostname, urlShorteners);
-  // 共用平台與短網址：任何人都能建立網址，只比對完整網址
-  const fullUrlOnly = sharedPlatform || shortener;
   const index = indexOf(maliciousList);
   const urlHits = index.byUrl.get(url.matchKey) ?? [];
-  const domainHits = fullUrlOnly ? [] : (index.byDomain.get(url.hostname) ?? []);
+  const domainHits = domainHitsOf(url.hostname, index, { sharedPlatform, shortener });
   const match: ListMatch = urlHits.length ? 'full-url' : domainHits.length ? 'domain' : null;
   const hits = urlHits.length ? urlHits : domainHits;
   const warningSigns = warningSignsOf(url, shortener);
@@ -107,6 +105,24 @@ export function analyzeUrl(input: string, maliciousList: readonly MaliciousEntry
 /** 正規化單一網址（小寫、去除 `www.`、補 scheme、去除結尾 `/`）；不是單一網址時回傳 null */
 export function normalizeUrl(input: string): string | null {
   return parseSingleUrl(input)?.normalized ?? null;
+}
+
+/**
+ * 以網域相符的紀錄。
+ * - 短網址：任何人都能建立網址，只比對完整網址。
+ * - 共用平台：只比對完整網址；例外是子網域一人一個的平台（perUserSubdomainPlatforms），
+ *   且被收錄的是某個使用者的整個子網域（只有網域、沒有路徑，例如 ThreatFox 的 scam-shop.pages.dev）。
+ *   平台本身（pages.dev）不適用，免得整個平台都變成惡意。
+ */
+function domainHitsOf(
+  hostname: string,
+  index: ListIndex,
+  { sharedPlatform, shortener }: { sharedPlatform: boolean; shortener: boolean },
+): MaliciousEntry[] {
+  if (shortener) return [];
+  if (!sharedPlatform) return index.byDomain.get(hostname) ?? [];
+  const perUserSubdomain = perUserSubdomainPlatforms.some((platform) => hostname.endsWith(`.${platform}`));
+  return perUserSubdomain ? (index.byBareHost.get(hostname) ?? []) : [];
 }
 
 function warningSignsOf(url: ParsedUrl, shortener: boolean): WarningSign[] {
@@ -218,7 +234,12 @@ function isUnder(hostname: string, domains: readonly string[]): boolean {
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
-type ListIndex = { byUrl: Map<string, MaliciousEntry[]>; byDomain: Map<string, MaliciousEntry[]> };
+type ListIndex = {
+  byUrl: Map<string, MaliciousEntry[]>;
+  byDomain: Map<string, MaliciousEntry[]>;
+  /** 只有網域、沒有路徑與埠號的紀錄（例如 `http://scam-shop.pages.dev`），以主機名稱為鍵 */
+  byBareHost: Map<string, MaliciousEntry[]>;
+};
 
 /** 惡意網址清單的比對索引；同一份清單只建一次 */
 const indexCache = new WeakMap<readonly MaliciousEntry[], ListIndex>();
@@ -226,12 +247,13 @@ const indexCache = new WeakMap<readonly MaliciousEntry[], ListIndex>();
 function indexOf(list: readonly MaliciousEntry[]): ListIndex {
   let index = indexCache.get(list);
   if (!index) {
-    index = { byUrl: new Map(), byDomain: new Map() };
+    index = { byUrl: new Map(), byDomain: new Map(), byBareHost: new Map() };
     for (const entry of list) {
       const url = parseSingleUrl(entry.url);
       if (!url) continue;
       push(index.byUrl, url.matchKey, entry);
       push(index.byDomain, url.hostname, entry);
+      if (url.matchKey === url.hostname) push(index.byBareHost, url.hostname, entry);
     }
     indexCache.set(list, index);
   }

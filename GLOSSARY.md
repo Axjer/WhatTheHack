@@ -27,7 +27,7 @@ _Avoid_: 資料不足、未知、警告
 _Avoid_: 風險因子、特徵碼
 
 **惡意網址清單**：
-由 URLhaus 與 OpenPhish 每日彙整、用來判定已知惡意的網址集合。
+由 URLhaus、OpenPhish 與 ThreatFox 每日彙整、用來判定已知惡意的網址與網域集合。
 _Avoid_: 黑名單、特徵碼索引檔、資料庫
 
 **查無紀錄**：

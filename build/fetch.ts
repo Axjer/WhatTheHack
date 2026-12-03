@@ -7,11 +7,16 @@ import { readFile } from 'node:fs/promises';
 const USER_AGENT = 'hack-ni-hao-data-builder';
 const TIMEOUT_MS = 60_000;
 
-/** 抓取文字；失敗時回傳 null。log 只印標籤與狀態，不印網址（網址可能含金鑰） */
-export async function fetchText(label: string, url: string): Promise<string | null> {
+/** 額外的請求設定（例如 ThreatFox API 要用 POST、把金鑰放在 header） */
+type RequestOptions = { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string };
+
+/** 抓取文字；失敗時回傳 null。log 只印標籤與狀態，不印網址與 header（可能含金鑰） */
+export async function fetchText(label: string, url: string, options: RequestOptions = {}): Promise<string | null> {
   try {
     const response = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT },
+      method: options.method,
+      body: options.body,
+      headers: { 'User-Agent': USER_AGENT, ...options.headers },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {

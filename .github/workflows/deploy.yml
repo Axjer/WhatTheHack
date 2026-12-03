@@ -35,7 +35,8 @@ jobs:
       - run: npm test
       - id: pages
         uses: actions/configure-pages@v5
-      # 抓取 URLhaus 與 OpenPhish；任一來源失敗時沿用目前已部署的清單，不會中斷部署
+      # 抓取 URLhaus、OpenPhish 與 ThreatFox；任一來源失敗時沿用目前已部署的清單，不會中斷部署
+      # URLHAUS_AUTH_KEY 是 abuse.ch 的 Auth-Key，URLhaus 與 ThreatFox 共用
       - run: npm run update-list
         env:
           URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY }}

@@ -6,65 +6,123 @@ import {
   type MaliciousList,
 } from '../src/analysis/analyzeUrl.ts';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * OpenPhish 的 feed 只列出目前仍活著的網址，掉出今天 feed 不代表立刻失效。
- * 掉出後保留 7 天才真正移除清單；URLhaus 本身已經用 url_status 判斷是否在線，不需要這個保留期。
+ * 掉出今天的資料後，從最後發現起再保留多久才真正移除。
+ * - OpenPhish：feed 只列出目前仍活著的網址，掉出今天 feed 不代表立刻失效，保留 7 天。
+ * - ThreatFox：API 只給近 7 天新增的紀錄，也沒有「是否仍在線上」的狀態，保留 30 天。
+ * - URLhaus 已用 url_status 判斷是否在線：掉出就移除。
  */
-const OPENPHISH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const RETENTION_MS: Record<ListSource, number> = {
+  URLhaus: 0,
+  OpenPhish: 7 * DAY_MS,
+  ThreatFox: 30 * DAY_MS,
+};
 
 type BuildInput = {
-  /** URLhaus 的 CSV 原始文字；null 表示抓取失敗 */
-  urlhausCsv: string | null;
-  /** OpenPhish 免費版的純文字（每行一個網址）；null 表示抓取失敗 */
-  openphishText: string | null;
+  /** URLhaus 的 CSV 原始文字；null 或省略表示抓取失敗 */
+  urlhausCsv?: string | null;
+  /** OpenPhish 免費版的純文字（每行一個網址）；null 或省略表示抓取失敗 */
+  openphishText?: string | null;
+  /** ThreatFox API（get_iocs）回傳的 JSON 原始文字；null 或省略表示抓取失敗 */
+  threatfoxJson?: string | null;
   /** 上一份清單；抓取失敗時保留其中該來源的紀錄 */
   previous: MaliciousList | null;
   now: Date;
 };
 
 /**
- * 每日資料整理模組：把兩個來源的原始文字合併、去重、正規化成惡意網址清單。
+ * 每日資料整理模組：把各來源的原始文字合併、去重、正規化成惡意網址清單。
  * 純函式，不連網；抓取與寫檔由 update-malicious-list.ts 負責。
  */
-export function buildMaliciousList({ urlhausCsv, openphishText, previous, now }: BuildInput): MaliciousList | null {
+export function buildMaliciousList({
+  urlhausCsv = null,
+  openphishText = null,
+  threatfoxJson = null,
+  previous,
+  now,
+}: BuildInput): MaliciousList | null {
   const time = now.toISOString();
   const freshBySource: Record<ListSource, MaliciousEntry[]> = {
     URLhaus: fromUrlhaus(urlhausCsv ?? '', time),
     OpenPhish: fromOpenPhish(openphishText ?? '', time),
+    ThreatFox: fromThreatFox(threatfoxJson ?? '', time),
   };
-  // 抓不到或解析不出任何網址（例如拿到錯誤頁）都算失敗：不能讓這個來源變成空的
-  const succeeded = listSources.filter((source) => freshBySource[source].length > 0);
-  if (!succeeded.length) return previous;
-
   const previousEntries = previous?.entries ?? [];
+  const previousBySource = Object.fromEntries(
+    listSources.map((source) => [source, previousEntries.filter((entry) => entry.source === source)]),
+  ) as Record<ListSource, MaliciousEntry[]>;
+  // 抓不到、解析不出任何網址（例如拿到錯誤頁）或資料殘缺都算失敗：不能讓這個來源變成空的或被殘缺的資料取代
+  const previousUpdatedAt = (source: ListSource) => previous?.sourceUpdatedAt[source] ?? null;
+  const succeeded = listSources.filter(
+    (source) =>
+      freshBySource[source].length > 0 &&
+      !looksTruncated(source, freshBySource[source], previousBySource[source], previousUpdatedAt(source), now),
+  );
+  if (!succeeded.length && !previous) return null;
+
+  /** 有保留期的來源：最後發現還在保留期內 */
+  const withinRetention = (source: ListSource, entry: MaliciousEntry) =>
+    now.getTime() - Date.parse(entry.lastSeen) <= RETENTION_MS[source];
+
   const entries: MaliciousEntry[] = [];
   const sourceUpdatedAt = {} as MaliciousList['sourceUpdatedAt'];
   for (const source of listSources) {
     const fresh = freshBySource[source];
-    const previousOfSource = previousEntries.filter((entry) => entry.source === source);
-    if (fresh.length) {
+    const previousOfSource = previousBySource[source];
+    if (succeeded.includes(source)) {
       const freshKeys = new Set(fresh.map(keyOf));
-      const retentionMs = source === 'OpenPhish' ? OPENPHISH_RETENTION_MS : 0;
       const carried = previousOfSource.filter(
         (entry) =>
-          // 今天的 feed 裡還在：一起去重，沿用較早的首次發現時間（OpenPhish 不提供時間）
+          // 今天的資料裡還在：一起去重，沿用較早的首次發現時間（OpenPhish 不提供時間）
           freshKeys.has(keyOf(entry)) ||
-          // 掉出今天的 feed，但還在保留期內：原本的發現時間不變
-          now.getTime() - Date.parse(entry.lastSeen) <= retentionMs,
+          // 掉出今天的資料，但還在保留期內：原本的發現時間不變
+          withinRetention(source, entry),
       );
       pushAll(entries, fresh);
       pushAll(entries, carried);
       sourceUpdatedAt[source] = time;
     } else {
-      // 失敗的來源沿用上一份的紀錄與更新時間
-      pushAll(entries, previousOfSource);
-      sourceUpdatedAt[source] = previous?.sourceUpdatedAt[source] ?? null;
+      // 失敗的來源沿用上一份的紀錄與更新時間；有保留期的來源照樣移除超過保留期的紀錄，
+      // 免得連續抓不到（例如金鑰過期）時，很久以前的紀錄一直被判為已知惡意。沒有保留期的 URLhaus 整份沿用
+      pushAll(
+        entries,
+        RETENTION_MS[source] > 0 ? previousOfSource.filter((entry) => withinRetention(source, entry)) : previousOfSource,
+      );
+      sourceUpdatedAt[source] = previousUpdatedAt(source);
     }
   }
 
   const merged = dedupe(entries);
   merged.sort((a, b) => a.url.localeCompare(b.url) || a.source.localeCompare(b.source));
   return { sourceUpdatedAt, entries: merged };
+}
+
+/** 上一份至少有這麼多筆才檢查資料是否殘缺：筆數少時自然波動大 */
+const TRUNCATION_CHECK_MIN_PREVIOUS = 1000;
+/** 今天的筆數不到上一份的這個比例，就視為殘缺 */
+const TRUNCATION_RATIO = 0.1;
+
+/** 上一份在這段時間內更新過才檢查資料是否殘缺（與網址分析頁的過期提醒同為 48 小時） */
+const TRUNCATION_CHECK_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * 今天的資料看起來殘缺（例如只拿到幾列的錯誤回應）：筆數驟減到不到上一份的 10%。
+ * - 只檢查沒有保留期的來源（URLhaus）：有保留期的來源，掉出今天資料的紀錄本來就會留下來，殘缺也不會清空清單。
+ * - 上一份超過 48 小時沒更新就不再檢查：筆數是真的大幅減少時，最多沿用兩天就接受新資料，不會永遠卡在舊清單
+ *   （這段期間網址分析頁會顯示過期提醒）。
+ */
+function looksTruncated(
+  source: ListSource,
+  fresh: MaliciousEntry[],
+  previousOfSource: MaliciousEntry[],
+  previousUpdatedAt: string | null,
+  now: Date,
+): boolean {
+  if (RETENTION_MS[source] > 0 || previousOfSource.length < TRUNCATION_CHECK_MIN_PREVIOUS) return false;
+  if (!previousUpdatedAt || now.getTime() - Date.parse(previousUpdatedAt) > TRUNCATION_CHECK_MAX_AGE_MS) return false;
+  return fresh.length < previousOfSource.length * TRUNCATION_RATIO;
 }
 
 /**
@@ -133,17 +191,53 @@ function fromUrlhaus(csv: string, time: string): MaliciousEntry[] {
       url,
       source: 'URLhaus',
       threat: 'malware',
-      firstSeen: urlhausTime(row.dateadded) ?? time,
-      lastSeen: urlhausTime(row.last_online) ?? time,
+      firstSeen: utcTime(row.dateadded) ?? time,
+      lastSeen: utcTime(row.last_online) ?? time,
     });
   }
   return entries;
 }
 
-/** URLhaus 的時間是 UTC 的 `YYYY-MM-DD HH:MM:SS` */
-function urlhausTime(text: string): string | null {
-  const date = new Date(`${text.trim().replace(' ', 'T')}Z`);
-  return text.trim() && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
+/** ThreatFox 的信心度（0–100）至少要這麼高才收：清單裡的網址會被判定為已知惡意，寧可漏掉也不要誤判 */
+const THREATFOX_MIN_CONFIDENCE = 50;
+
+type ThreatFoxIoc = {
+  ioc?: unknown;
+  ioc_type?: unknown;
+  confidence_level?: unknown;
+  first_seen?: unknown;
+};
+
+/**
+ * ThreatFox get_iocs 的 JSON：只收網址與網域（IP:port 與檔案雜湊不是使用者會收到的連結）。
+ * 最後發現為這次更新：API 還列著就代表仍被通報，掉出後的 30 天保留期從這裡起算
+ * （ThreatFox 的 last_seen 常是 null，用它會讓保留期提早結束）。
+ */
+function fromThreatFox(json: string, time: string): MaliciousEntry[] {
+  let data: unknown;
+  try {
+    data = (JSON.parse(json) as { data?: unknown } | null)?.data;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const entries: MaliciousEntry[] = [];
+  for (const ioc of data as ThreatFoxIoc[]) {
+    if (ioc.ioc_type !== 'url' && ioc.ioc_type !== 'domain') continue;
+    if (typeof ioc.confidence_level !== 'number' || ioc.confidence_level < THREATFOX_MIN_CONFIDENCE) continue;
+    const url = typeof ioc.ioc === 'string' ? normalizeUrl(ioc.ioc) : null;
+    if (!url) continue;
+    entries.push({ url, source: 'ThreatFox', threat: 'malware', firstSeen: utcTime(ioc.first_seen) ?? time, lastSeen: time });
+  }
+  return entries;
+}
+
+/** abuse.ch 的時間是 UTC 的 `YYYY-MM-DD HH:MM:SS`（ThreatFox 結尾多一個 ` UTC`） */
+function utcTime(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/ UTC$/, '');
+  const date = new Date(`${text.replace(' ', 'T')}Z`);
+  return text && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
 }
 
 /** 解析一列 CSV：欄位可用雙引號包住（內含逗號），`""` 代表一個雙引號 */

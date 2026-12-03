@@ -105,6 +105,7 @@ describe('完整網址與網域比對', () => {
     expect(result.sources).toEqual([
       { source: 'URLhaus', hit: true, lastSeen: '2026-11-18T00:00:00Z' },
       { source: 'OpenPhish', hit: true, lastSeen: '2026-11-15T00:00:00Z' },
+      { source: 'ThreatFox', hit: false, lastSeen: null },
     ]);
     expect(result.threats).toEqual(['phishing', 'malware']);
     expect(result.firstSeen).toBe('2026-11-08T00:00:00Z');
@@ -137,6 +138,7 @@ describe('完整網址與網域比對', () => {
     expect(result.sources).toEqual([
       { source: 'URLhaus', hit: false, lastSeen: null },
       { source: 'OpenPhish', hit: false, lastSeen: null },
+      { source: 'ThreatFox', hit: false, lastSeen: null },
     ]);
   });
 
@@ -165,6 +167,58 @@ describe('共用平台只比對完整網址', () => {
   it('共用平台的子網域也算共用平台', () => {
     expect(analyzed('https://attacker.github.io/steal').verdict).toBe('known-malicious');
     expect(analyzed('https://attacker.github.io/blog')).toMatchObject({ verdict: 'no-record', sharedPlatform: true });
+  });
+
+  describe('被收錄的是平台上某個使用者的整個子網域（只有網域、沒有路徑）', () => {
+    const list: MaliciousEntry[] = [
+      // ThreatFox 的網域型紀錄，例如架在 Cloudflare Pages 上的釣魚站
+      { url: 'http://scam-shop.pages.dev', source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+      // 平台本身被收錄（資料來源出錯）：不能讓整個平台都變成已知惡意
+      { url: 'http://pages.dev', source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+      { url: 'https://drive.google.com', source: 'URLhaus', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+      // 短網址服務的網域：一律只比對完整網址
+      { url: 'http://bit.ly', source: 'URLhaus', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+    ];
+    const analyzedWith = (input: string) => {
+      const result = analyzeUrl(input, list);
+      if (result.status !== 'analyzed') throw new Error(`「${input}」應該是網址`);
+      return result;
+    };
+
+    it('子網域底下的任何網址 → 已知惡意（以網域相符）', () => {
+      expect(analyzedWith('https://scam-shop.pages.dev/checkout?id=1')).toMatchObject({
+        verdict: 'known-malicious',
+        match: 'domain',
+        sharedPlatform: true,
+        domainReported: true,
+      });
+    });
+
+    it('同一平台上的其他子網域不受影響', () => {
+      expect(analyzedWith('https://my-blog.pages.dev/post')).toMatchObject({ verdict: 'no-record', domainReported: false });
+    });
+
+    it('平台本身的網域被收錄 → 仍只比對完整網址', () => {
+      expect(analyzedWith('https://pages.dev/docs').verdict).toBe('no-record');
+      expect(analyzedWith('https://drive.google.com/file/d/my-report/view').verdict).toBe('no-record');
+    });
+
+    it('子網域不是一人一個的平台（例如 MediaFire 多人共用的下載伺服器）→ 仍只比對完整網址', () => {
+      const shared: MaliciousEntry[] = [
+        { url: 'http://download1503.mediafire.com', source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+        { url: 'http://gist.github.com', source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' },
+      ];
+      const verdictOf = (input: string) => {
+        const result = analyzeUrl(input, shared);
+        return result.status === 'analyzed' ? result.verdict : null;
+      };
+      expect(verdictOf('https://download1503.mediafire.com/abc/my-homework.pdf')).toBe('no-record');
+      expect(verdictOf('https://gist.github.com/someone/123')).toBe('no-record');
+    });
+
+    it('短網址服務的網域被收錄 → 仍只比對完整網址', () => {
+      expect(analyzedWith('https://bit.ly/abc123')).toMatchObject({ verdict: 'suspicious', match: null });
+    });
   });
 });
 
