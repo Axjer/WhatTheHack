@@ -173,7 +173,7 @@ describe('網址分析頁', () => {
     {
       verdict: '查無紀錄',
       url: 'example.org',
-      notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', '不確定時，可撥打 165 反詐騙諮詢專線詢問'],
+      notClicked: ['不確定時，可撥打 165 反詐騙諮詢專線詢問'],
       clicked: null,
     },
   ])('$verdict：建議行動列出「尚未點擊」；只有已知惡意另有「已經點擊」（不編號）', async ({ url, notClicked, clicked }) => {

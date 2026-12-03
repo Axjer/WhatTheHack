@@ -54,7 +54,7 @@ const actionGroups: Record<Verdict, { notClicked: string[]; clicked?: string[] }
     notClicked: ['先不要點擊', '向官方或該單位進行確認', ASK_165],
   },
   'no-record': {
-    notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', ASK_165],
+    notClicked: [ASK_165],
   },
 };
 
