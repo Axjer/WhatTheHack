@@ -168,15 +168,15 @@ describe('網址分析頁', () => {
       verdict: '可疑',
       url: 'https://bit.ly/3abcDEF',
       notClicked: ['先不要點擊', '向官方或該單位進行確認', '不確定時，可撥打 165 反詐騙諮詢專線詢問'],
-      clicked: ['不要在開啟的頁面輸入帳號密碼', '如果已經輸入帳號密碼，立即更改密碼'],
+      clicked: null,
     },
     {
       verdict: '查無紀錄',
       url: 'example.org',
       notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', '不確定時，可撥打 165 反詐騙諮詢專線詢問'],
-      clicked: ['不要在開啟的頁面輸入帳號密碼', '如果已經輸入帳號密碼，立即更改密碼'],
+      clicked: null,
     },
-  ])('$verdict：建議行動分成「尚未點擊」與「已經點擊」兩組（不編號）', async ({ url, notClicked, clicked }) => {
+  ])('$verdict：建議行動列出「尚未點擊」；只有已知惡意另有「已經點擊」（不編號）', async ({ url, notClicked, clicked }) => {
     const { analyze } = await setup();
     await analyze(url);
     const actions = screen.getByRole('region', { name: '建議行動' });
@@ -189,7 +189,12 @@ describe('網址分析頁', () => {
     };
 
     expect(items('尚未點擊')).toEqual(notClicked);
-    expect(items('已經點擊')).toEqual(clicked);
+    if (clicked) {
+      expect(items('已經點擊')).toEqual(clicked);
+    } else {
+      // 可疑、查無紀錄不一定是惡意網址：不假設使用者已經受騙
+      expect(within(actions).queryByRole('list', { name: '已經點擊' })).not.toBeInTheDocument();
+    }
     expect(actions).not.toHaveTextContent(/IT|資安窗口/);
   });
 

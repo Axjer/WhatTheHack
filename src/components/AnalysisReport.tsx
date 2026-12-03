@@ -40,25 +40,21 @@ function judgmentOf(result: UrlAnalysis): string {
 /** 165 反詐騙諮詢專線：一般民眾都找得到的求助管道（本站使用者不一定有 IT 或資安窗口可問） */
 const ASK_165 = '不確定時，可撥打 165 反詐騙諮詢專線詢問';
 
-/** 點開後的共同建議（可疑、查無紀錄）；已知惡意更嚴格：任何資料都不要輸入 */
-const IF_PASSWORD_ENTERED = '如果已經輸入帳號密碼，立即更改密碼';
-
 /**
- * 建議行動：依使用者的處境分兩組。不是依序執行的步驟，所以不編號。
- * 很多人是點開之後才來查，所以每種判定都有「已經點擊」該怎麼做。
+ * 建議行動：依使用者的處境分組。不是依序執行的步驟，所以不編號。
+ * 「已經點擊」只給已知惡意：可疑與查無紀錄不一定是惡意網址（查無紀錄多半是正常網站），
+ * 不假設使用者已經受騙，以免叫人改密碼這類建議造成不必要的驚慌。
  */
-const actionGroups: Record<Verdict, { notClicked: string[]; clicked: string[] }> = {
+const actionGroups: Record<Verdict, { notClicked: string[]; clicked?: string[] }> = {
   'known-malicious': {
     notClicked: ['不要點擊，也不要轉傳給別人', '直接刪除這則訊息，或撥打 165 反詐騙諮詢專線檢舉'],
-    clicked: ['不要在開啟的頁面輸入任何資料', IF_PASSWORD_ENTERED],
+    clicked: ['不要在開啟的頁面輸入任何資料', '如果已經輸入帳號密碼，立即更改密碼'],
   },
   suspicious: {
     notClicked: ['先不要點擊', '向官方或該單位進行確認', ASK_165],
-    clicked: ['不要在開啟的頁面輸入帳號密碼', IF_PASSWORD_ENTERED],
   },
   'no-record': {
     notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', ASK_165],
-    clicked: ['不要在開啟的頁面輸入帳號密碼', IF_PASSWORD_ENTERED],
   },
 };
 
@@ -126,6 +122,7 @@ export default function AnalysisReport({ result, now }: AnalysisReportProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const light = verdictLight[result.verdict];
   const hitCount = result.sources.filter(({ hit }) => hit).length;
+  const actions = actionGroups[result.verdict];
 
   // 每次分析完把焦點移到判定結果：螢幕閱讀器會讀出燈號，手機上也會捲到結果
   useEffect(() => {
@@ -176,8 +173,8 @@ export default function AnalysisReport({ result, now }: AnalysisReportProps) {
             建議行動
           </h2>
           <div className="mt-4 flex flex-col gap-5">
-            <ActionGroup title="尚未點擊" items={actionGroups[result.verdict].notClicked} />
-            <ActionGroup title="已經點擊" items={actionGroups[result.verdict].clicked} />
+            <ActionGroup title="尚未點擊" items={actions.notClicked} />
+            {actions.clicked && <ActionGroup title="已經點擊" items={actions.clicked} />}
           </div>
         </section>
       </div>
