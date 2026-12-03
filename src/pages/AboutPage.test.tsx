@@ -15,10 +15,16 @@ function renderPage(path = '/about') {
 const section = (name: string) => screen.getByRole('region', { name });
 
 describe('來源與說明頁', () => {
-  it('列出四個資料來源，各自在新分頁開啟', () => {
+  it('列出五個資料來源，各自在新分頁開啟', () => {
     renderPage();
     const sources = section('資料來源');
-    for (const name of [/^URLhaus/, /^OpenPhish（在新分頁開啟）/, /^The Hacker News/, /^CISA KEV/]) {
+    for (const name of [
+      /^URLhaus/,
+      /^OpenPhish（在新分頁開啟）/,
+      /^ThreatFox/,
+      /^The Hacker News/,
+      /^CISA KEV/,
+    ]) {
       const link = within(sources).getByRole('link', { name });
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));

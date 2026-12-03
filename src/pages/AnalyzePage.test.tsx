@@ -11,10 +11,10 @@ const hoursAgo = (hours: number) => new Date(Date.now() - hours * HOUR).toISOStr
 /** 假的惡意網址清單（取代每日更新的清單檔） */
 let fakeList: MaliciousList;
 
-/** 假清單；兩個來源各自的更新時間（null 表示從未成功更新） */
+/** 假清單；URLhaus 與 OpenPhish 各自的更新時間（null 表示從未成功更新），其他來源與 OpenPhish 相同 */
 function listUpdatedAt(urlhaus: string | null, openphish: string | null = urlhaus): MaliciousList {
   return {
-    sourceUpdatedAt: { URLhaus: urlhaus, OpenPhish: openphish },
+    sourceUpdatedAt: { URLhaus: urlhaus, OpenPhish: openphish, ThreatFox: openphish },
     entries: [
       {
         url: 'https://evil-login.example/pay',
@@ -50,7 +50,7 @@ vi.mock('../data/loadMaliciousList', () => ({
 
 beforeEach(() => {
   loadFails = false;
-  // 預設是兩個來源都剛更新過的清單
+  // 預設是所有來源都剛更新過的清單
   fakeList = listUpdatedAt(hoursAgo(1));
 });
 
@@ -113,7 +113,7 @@ describe('惡意網址清單的更新時間', () => {
     expect(screen.getByRole('button', { name: '查詢' })).toBeDisabled();
   });
 
-  it('兩個來源都在 48 小時內更新過 → 不顯示提醒', async () => {
+  it('所有來源都在 48 小時內更新過 → 不顯示提醒', async () => {
     fakeList = listUpdatedAt(hoursAgo(47));
     await setup();
     expect(screen.queryByText(/已超過 48 小時沒有更新/)).not.toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('網址分析頁', () => {
     expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
     expect(verdictHeading()).toHaveFocus();
     const card = verdictCard();
-    expect(within(card).getByText('這個網址曾被通報用來騙取帳號密碼、散布惡意程式，請不要點擊。')).toBeInTheDocument();
+    expect(within(card).getByText('這個網址曾被通報用來騙取帳號密碼、進行惡意程式攻擊，請不要點擊。')).toBeInTheDocument();
     expect(within(card).getByText('2 個來源命中')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '建議行動' })).toBeInTheDocument();
   });
@@ -225,11 +225,11 @@ describe('網址分析頁', () => {
 
     const tags = within(details).getByRole('region', { name: '標籤與時間' });
     expect(within(tags).getByText('釣魚')).toBeInTheDocument();
-    expect(within(tags).getByText('惡意程式下載')).toBeInTheDocument();
+    expect(within(tags).getByText('惡意程式')).toBeInTheDocument();
 
     const sources = within(details).getByRole('region', { name: '來源比對' });
     const rows = within(sources).getAllByRole('row').slice(1);
-    expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['命中', '命中']);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['命中', '命中', '未命中']);
   });
 
   it('可疑：燈號（文字標籤，不放 emoji）並以白話說明符合的警訊', async () => {
@@ -240,6 +240,45 @@ describe('網址分析頁', () => {
     const card = verdictCard();
     expect(within(card).getByText(/不在惡意網址清單中，但有可疑的地方/)).toBeInTheDocument();
     expect(within(card).getByText('這是短網址，看不出點開後真正會連到哪裡。')).toBeInTheDocument();
+  });
+
+  it('ThreatFox 收錄的惡意網域：已知惡意，詳細報告列出 ThreatFox 命中', async () => {
+    fakeList.entries.push({
+      url: 'http://c2-panel.example',
+      source: 'ThreatFox',
+      threat: 'malware',
+      firstSeen: '2026-11-01T00:00:00.000Z',
+      lastSeen: hoursAgo(1),
+    });
+    const { user, analyze } = await setup();
+    await analyze('https://c2-panel.example/gate.php');
+
+    expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
+    expect(within(verdictCard()).getByText('這個網址所在的網域曾被通報用來進行惡意程式攻擊，請不要點擊。')).toBeInTheDocument();
+
+    await user.click(screen.getByText('分析報告（詳細）'));
+    const details = screen.getByText('分析報告（詳細）').closest('details')!;
+    const sources = within(details).getByRole('region', { name: '來源比對' });
+    const threatfoxRow = within(sources).getByRole('rowheader', { name: 'ThreatFox' }).closest('tr')!;
+    expect(within(threatfoxRow).getByText('命中')).toBeInTheDocument();
+  });
+
+  it('共用平台上被收錄的整個子網域：網址拆解只標「網域已被通報」，不標「只比對完整網址」', async () => {
+    fakeList.entries.push({
+      url: 'http://scam-shop.pages.dev',
+      source: 'ThreatFox',
+      threat: 'malware',
+      firstSeen: '2026-11-01T00:00:00.000Z',
+      lastSeen: hoursAgo(1),
+    });
+    const { user, analyze } = await setup();
+    await analyze('https://scam-shop.pages.dev/checkout');
+
+    expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
+    await user.click(screen.getByText('分析報告（詳細）'));
+    const parts = screen.getByRole('region', { name: '網址拆解' });
+    expect(within(parts).getByText('網域已被通報')).toBeInTheDocument();
+    expect(within(parts).queryByText(/只比對完整網址/)).not.toBeInTheDocument();
   });
 
   it('已知惡意且符合警訊：仍是已知惡意，詳細報告說明符合的警訊', async () => {

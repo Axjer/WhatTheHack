@@ -3,8 +3,9 @@ import type { Threat, UrlAnalysis, Verdict, WarningSign } from '../analysis/anal
 import { interactiveClass } from '../styles';
 import { noRecordText, verdictLight } from '../verdictLight';
 
-const threatLabel: Record<Threat, string> = { phishing: '釣魚', malware: '惡意程式下載' };
-const threatPhrase: Record<Threat, string> = { phishing: '騙取帳號密碼', malware: '散布惡意程式' };
+// malware 涵蓋散布惡意程式的網址（URLhaus）與惡意程式的控制伺服器（ThreatFox 的 C2），所以用通用說法
+const threatLabel: Record<Threat, string> = { phishing: '釣魚', malware: '惡意程式' };
+const threatPhrase: Record<Threat, string> = { phishing: '騙取帳號密碼', malware: '進行惡意程式攻擊' };
 
 /** 符合的警訊的白話說明；host 為 defang 後的網域 */
 const warningSignText: Record<WarningSign, (host: string) => ReactNode> = {
@@ -217,7 +218,10 @@ export default function AnalysisReport({ result, now }: AnalysisReportProps) {
               {(result.domainReported || result.sharedPlatform) && (
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {result.domainReported && <li className={hitChipClass}>網域已被通報</li>}
-                  {result.sharedPlatform && <li className={neutralChipClass}>共用平台：只比對完整網址</li>}
+                  {/* 整個子網域被收錄時已經以網域比對，「只比對完整網址」不成立 */}
+                  {result.sharedPlatform && !result.domainReported && (
+                    <li className={neutralChipClass}>共用平台：只比對完整網址</li>
+                  )}
                 </ul>
               )}
               {/* 警訊在分析時自動檢查，只說明符合的項目；「可疑」已在判定卡上說明，這裡只補已知惡意的情況 */}
@@ -287,7 +291,7 @@ export default function AnalysisReport({ result, now }: AnalysisReportProps) {
               </tbody>
             </table>
             <p className="mt-4 text-sm text-text-secondary">
-              比對在你的瀏覽器內完成，你輸入的網址不會送出。惡意網址清單每天從 URLhaus 與 OpenPhish 更新。
+              比對在你的瀏覽器內完成，你輸入的網址不會送出。惡意網址清單每天從 URLhaus、OpenPhish 與 ThreatFox 更新。
             </p>
           </section>
         </div>

@@ -62,11 +62,11 @@ const steps: Step[] = [
     detail: (
       <>
         <p>
-          惡意網址清單由 URLhaus 與 OpenPhish 每天彙整，收錄已被通報用來騙取帳號密碼或散布惡意程式的網址。系統同時比對完整網址和網域：網域被通報過，同一個網域下的其他網址也算。
+          惡意網址清單由 URLhaus、OpenPhish 與 ThreatFox 每天彙整，收錄已被通報用來騙取帳號密碼或進行惡意程式攻擊的網址。系統同時比對完整網址和網域：網域被通報過，同一個網域下的其他網址也算。
         </p>
         <p className="mt-3 text-text-secondary">
           例外：Google 雲端硬碟（<ExampleUrl>drive.google.com</ExampleUrl>）、GitHub Pages（
-          <ExampleUrl>github.io</ExampleUrl>）這類任何人都能上傳內容的共用平台，以及短網址服務，只比對完整網址。有人在上面放了惡意檔案，不代表整個平台都是惡意的。
+          <ExampleUrl>github.io</ExampleUrl>）這類任何人都能上傳內容的共用平台，以及短網址服務，只比對完整網址。有人在上面放了惡意檔案，不代表整個平台都是惡意的。不過，如果被通報的是平台上某個人的整個子網域（例如 <ExampleUrl>scam-shop.pages.dev</ExampleUrl>），那個子網域底下的網址都算。
         </p>
       </>
     ),
@@ -243,7 +243,7 @@ function IntelExplanation() {
 
 type Source = { name: string; url: string; description: string };
 
-/** 四個公開資料來源 */
+/** 五個公開資料來源：前三個組成惡意網址清單 */
 const dataSources: Source[] = [
   {
     name: 'URLhaus',
@@ -254,6 +254,11 @@ const dataSources: Source[] = [
     name: 'OpenPhish',
     url: 'https://openphish.com/',
     description: '自動偵測並收錄網路釣魚威脅情資的自動化平台。',
+  },
+  {
+    name: 'ThreatFox',
+    url: 'https://threatfox.abuse.ch/',
+    description: '同樣由 abuse.ch 維護，收錄資安研究人員通報的惡意程式網址與網域。',
   },
   {
     name: 'The Hacker News',
@@ -436,7 +441,7 @@ export default function AboutPage() {
           </Section>
 
           <Section id="sources">
-            <p>本站使用四個公開的資料來源，每日自動更新。網址分析頁與最新情資頁會顯示最近一次的更新時間，超過 48 小時沒有更新時會提醒你。</p>
+            <p>本站使用五個公開的資料來源，每日自動更新。網址分析頁與最新情資頁會顯示最近一次的更新時間，超過 48 小時沒有更新時會提醒你。</p>
             <SourceList />
           </Section>
 

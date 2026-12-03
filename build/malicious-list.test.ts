@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildMaliciousList } from './malicious-list.ts';
+import type { ListSource, MaliciousList } from '../src/analysis/analyzeUrl.ts';
+import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
+
+/** 各來源的更新時間；沒給的來源為 null（從未成功更新） */
+function updatedAt(times: Partial<Record<ListSource, string>>): MaliciousList['sourceUpdatedAt'] {
+  return { URLhaus: null, OpenPhish: null, ThreatFox: null, ...times };
+}
 
 const now = new Date('2026-11-20T00:00:00Z');
 
@@ -91,7 +97,7 @@ describe('buildMaliciousList', () => {
 
   it('OpenPhish 沒有提供時間：上一份清單已有的網址沿用原本的首次發現時間', () => {
     const previous = {
-      sourceUpdatedAt: { URLhaus: null, OpenPhish: '2026-11-19T00:00:00.000Z' },
+      sourceUpdatedAt: updatedAt({ OpenPhish: '2026-11-19T00:00:00.000Z' }),
       entries: [
         {
           url: 'https://phish.example/login',
@@ -117,7 +123,7 @@ describe('buildMaliciousList', () => {
 
   describe('來源抓取失敗時不覆蓋為空清單', () => {
     const previous = {
-      sourceUpdatedAt: { URLhaus: '2026-11-18T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' },
+      sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-18T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' }),
       entries: [
         {
           url: 'http://old-malware.example/a.exe',
@@ -147,7 +153,7 @@ describe('buildMaliciousList', () => {
         now,
       });
 
-      expect(list?.sourceUpdatedAt).toEqual({ URLhaus: '2026-11-18T00:00:00.000Z', OpenPhish: '2026-11-20T00:00:00.000Z' });
+      expect(list?.sourceUpdatedAt).toEqual(updatedAt({ URLhaus: '2026-11-18T00:00:00.000Z', OpenPhish: '2026-11-20T00:00:00.000Z' }));
       // old-phish.example 昨天才最後出現，掉出今天的 feed 但還在 7 天保留期內
       expect(list?.entries.map(({ url, source }) => `${source} ${url}`)).toEqual([
         'URLhaus http://old-malware.example/a.exe',
@@ -160,7 +166,7 @@ describe('buildMaliciousList', () => {
       const csv = '"1","2026-11-19 00:00:00","http://new-malware.example/b.exe","online","","malware_download","","",""';
       const list = buildMaliciousList({ urlhausCsv: csv, openphishText: null, previous, now });
 
-      expect(list?.sourceUpdatedAt).toEqual({ URLhaus: '2026-11-20T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' });
+      expect(list?.sourceUpdatedAt).toEqual(updatedAt({ URLhaus: '2026-11-20T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' }));
       expect(list?.entries.map(({ url, source }) => `${source} ${url}`)).toEqual([
         'URLhaus http://new-malware.example/b.exe',
         'OpenPhish https://old-phish.example',
@@ -169,7 +175,7 @@ describe('buildMaliciousList', () => {
 
     it('沒有上一份清單時，失敗的來源沒有更新時間', () => {
       const list = buildMaliciousList({ urlhausCsv: null, openphishText: 'https://new-phish.example', previous: null, now });
-      expect(list?.sourceUpdatedAt).toEqual({ URLhaus: null, OpenPhish: '2026-11-20T00:00:00.000Z' });
+      expect(list?.sourceUpdatedAt).toEqual(updatedAt({ OpenPhish: '2026-11-20T00:00:00.000Z' }));
     });
 
     it('兩個來源都失敗 → 整份沿用上一份清單，更新時間不變', () => {
@@ -183,7 +189,7 @@ describe('buildMaliciousList', () => {
 
   describe('OpenPhish：掉出今天 feed 的網址保留 7 天才真正移除', () => {
     const previous = {
-      sourceUpdatedAt: { URLhaus: '2026-11-19T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' },
+      sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-19T00:00:00.000Z', OpenPhish: '2026-11-19T00:00:00.000Z' }),
       entries: [
         {
           // 6 天前最後出現：還在保留期內
@@ -213,7 +219,7 @@ describe('buildMaliciousList', () => {
 
     it('URLhaus 不適用這個保留期：掉出今天 CSV 的網址照常立刻移除', () => {
       const urlhausPrevious = {
-        sourceUpdatedAt: { URLhaus: '2026-11-19T00:00:00.000Z', OpenPhish: null },
+        sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-19T00:00:00.000Z' }),
         entries: [
           {
             url: 'https://recently-gone-urlhaus.example',
@@ -228,6 +234,76 @@ describe('buildMaliciousList', () => {
       const list = buildMaliciousList({ urlhausCsv: csv, openphishText: null, previous: urlhausPrevious, now });
 
       expect(list?.entries.map((e) => e.url)).not.toContain('https://recently-gone-urlhaus.example');
+    });
+  });
+
+  describe('URLhaus 筆數驟減到不到上一份的 10%：視為拿到不完整的資料，沿用上一份', () => {
+    // URLhaus 沒有保留期，拿到殘缺的檔案（例如只剩幾列的錯誤回應）會讓十萬筆紀錄一次被換掉
+    const previousOf = (count: number) => ({
+      sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-19T00:00:00.000Z' }),
+      entries: Array.from({ length: count }, (_, i) => ({
+        url: `http://host${i}.example/a.exe`,
+        source: 'URLhaus' as const,
+        threat: 'malware' as const,
+        firstSeen: '2026-11-10T00:00:00.000Z',
+        lastSeen: '2026-11-19T00:00:00.000Z',
+      })),
+    });
+    const csvOf = (count: number) =>
+      Array.from(
+        { length: count },
+        (_, i) => `"${i}","2026-11-19 00:00:00","http://new${i}.example/b.exe","online","","malware_download","","",""`,
+      ).join('\n');
+
+    it('上一份 1,000 筆、今天只有 99 筆 → 沿用上一份的紀錄與更新時間', () => {
+      const previous = previousOf(1000);
+      const list = buildMaliciousList({ urlhausCsv: csvOf(99), previous, now });
+
+      expect(list?.sourceUpdatedAt.URLhaus).toBe('2026-11-19T00:00:00.000Z');
+      expect(list?.entries).toHaveLength(1000);
+      expect(list?.entries.map((e) => e.url)).not.toContain('http://new0.example/b.exe');
+    });
+
+    it('上一份 1,000 筆、今天 100 筆（剛好 10%）→ 照常更新', () => {
+      const list = buildMaliciousList({ urlhausCsv: csvOf(100), previous: previousOf(1000), now });
+
+      expect(list?.sourceUpdatedAt.URLhaus).toBe('2026-11-20T00:00:00.000Z');
+      expect(list?.entries).toHaveLength(100);
+    });
+
+    it('上一份不到 1,000 筆時不檢查（筆數少時自然波動大）', () => {
+      const list = buildMaliciousList({ urlhausCsv: csvOf(1), previous: previousOf(999), now });
+      expect(list?.sourceUpdatedAt.URLhaus).toBe('2026-11-20T00:00:00.000Z');
+    });
+
+    it('上一份已超過 48 小時沒更新 → 不再檢查、接受今天的資料（筆數真的大幅減少時不會永遠卡住）', () => {
+      const previous = { ...previousOf(1000), sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-17T23:59:00.000Z' }) };
+      const list = buildMaliciousList({ urlhausCsv: csvOf(99), previous, now });
+
+      expect(list?.sourceUpdatedAt.URLhaus).toBe('2026-11-20T00:00:00.000Z');
+      expect(list?.entries).toHaveLength(99);
+    });
+  });
+
+  describe('來源抓取失敗時，有保留期的來源仍套用保留期', () => {
+    // 例如 abuse.ch 金鑰過期，ThreatFox 連續一個多月抓不到：最後發現超過 30 天的紀錄不能一直被判為已知惡意
+    const previous = {
+      sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-19T00:00:00.000Z', ThreatFox: '2026-11-19T00:00:00.000Z' }),
+      entries: [
+        { url: 'http://recent-c2.example', source: 'ThreatFox' as const, threat: 'malware' as const, firstSeen: '2026-11-01T00:00:00.000Z', lastSeen: '2026-11-19T00:00:00.000Z' },
+        { url: 'http://old-c2.example', source: 'ThreatFox' as const, threat: 'malware' as const, firstSeen: '2026-09-01T00:00:00.000Z', lastSeen: '2026-10-20T00:00:00.000Z' },
+        // URLhaus 沒有保留期：抓取失敗時照樣整份沿用
+        { url: 'http://old-malware.example/a.exe', source: 'URLhaus' as const, threat: 'malware' as const, firstSeen: '2026-09-01T00:00:00.000Z', lastSeen: '2026-10-01T00:00:00.000Z' },
+      ],
+    };
+
+    it('ThreatFox 抓取失敗 → 沿用上一份的更新時間，但最後發現超過 30 天的紀錄移除', () => {
+      const list = buildMaliciousList({ openphishText: 'https://new-phish.example', threatfoxJson: null, previous, now });
+
+      expect(list?.sourceUpdatedAt.ThreatFox).toBe('2026-11-19T00:00:00.000Z');
+      expect(list?.entries).toContainEqual(previous.entries[0]);
+      expect(list?.entries.map((e) => e.url)).not.toContain('http://old-c2.example');
+      expect(list?.entries).toContainEqual(previous.entries[2]);
     });
   });
 
@@ -251,7 +327,7 @@ describe('buildMaliciousList', () => {
 
     it('來源抓取失敗、沿用的上一份紀錄資料量很大時也能正常合併', () => {
       const previous = {
-        sourceUpdatedAt: { URLhaus: '2026-11-19T00:00:00.000Z', OpenPhish: null },
+        sourceUpdatedAt: updatedAt({ URLhaus: '2026-11-19T00:00:00.000Z' }),
         entries: Array.from({ length: LARGE }, (_, i) => ({
           url: `http://host${i}.example/a`,
           source: 'URLhaus' as const,
@@ -266,6 +342,98 @@ describe('buildMaliciousList', () => {
     });
   });
 
+  describe('ThreatFox', () => {
+    const threatfoxJson = JSON.stringify({
+      query_status: 'ok',
+      data: [
+        {
+          ioc: 'http://Payload.example/Loader.bin',
+          ioc_type: 'url',
+          threat_type: 'payload_delivery',
+          confidence_level: 100,
+          first_seen: '2026-11-18 08:00:00 UTC',
+          last_seen: '2026-11-19 09:30:00 UTC',
+        },
+        {
+          ioc: 'c2.example',
+          ioc_type: 'domain',
+          threat_type: 'botnet_cc',
+          confidence_level: 50,
+          first_seen: '2026-11-17 00:00:00 UTC',
+          last_seen: null,
+        },
+        // 不是網址或網域的 IOC 不收
+        { ioc: '203.0.113.5:443', ioc_type: 'ip:port', confidence_level: 100, first_seen: '2026-11-19 00:00:00 UTC', last_seen: null },
+        { ioc: 'd41d8cd98f00b204e9800998ecf8427e', ioc_type: 'md5_hash', confidence_level: 100, first_seen: '2026-11-19 00:00:00 UTC', last_seen: null },
+        // 信心度低於 50 不收：會被判定為已知惡意，寧可漏掉也不要誤判
+        { ioc: 'maybe.example', ioc_type: 'domain', confidence_level: 25, first_seen: '2026-11-19 00:00:00 UTC', last_seen: null },
+      ],
+    });
+
+    it('只收信心度至少 50 的網址與網域，標為惡意程式；首次發現取 ThreatFox 的時間，最後發現為這次更新（API 還列著）', () => {
+      const list = buildMaliciousList({ urlhausCsv: null, openphishText: null, threatfoxJson, previous: null, now });
+
+      expect(list?.entries).toEqual([
+        {
+          url: 'http://c2.example',
+          source: 'ThreatFox',
+          threat: 'malware',
+          firstSeen: '2026-11-17T00:00:00.000Z',
+          lastSeen: '2026-11-20T00:00:00.000Z',
+        },
+        {
+          url: 'http://payload.example/loader.bin',
+          source: 'ThreatFox',
+          threat: 'malware',
+          firstSeen: '2026-11-18T08:00:00.000Z',
+          lastSeen: '2026-11-20T00:00:00.000Z',
+        },
+      ]);
+      expect(list?.sourceUpdatedAt.ThreatFox).toBe('2026-11-20T00:00:00.000Z');
+    });
+
+    it('API 只給近 7 天的資料：掉出的紀錄從最後發現起保留 30 天', () => {
+      const previous = {
+        sourceUpdatedAt: updatedAt({ ThreatFox: '2026-11-19T00:00:00.000Z' }),
+        entries: [
+          {
+            url: 'http://kept.example',
+            source: 'ThreatFox' as const,
+            threat: 'malware' as const,
+            firstSeen: '2026-10-20T00:00:00.000Z',
+            lastSeen: '2026-10-22T00:00:00.000Z',
+          },
+          {
+            url: 'http://expired.example',
+            source: 'ThreatFox' as const,
+            threat: 'malware' as const,
+            firstSeen: '2026-10-01T00:00:00.000Z',
+            lastSeen: '2026-10-20T00:00:00.000Z',
+          },
+        ],
+      };
+      const list = buildMaliciousList({ urlhausCsv: null, openphishText: null, threatfoxJson, previous, now });
+
+      expect(list?.entries).toContainEqual(previous.entries[0]);
+      expect(list?.entries.map((e) => e.url)).not.toContain('http://expired.example');
+    });
+
+    it.each([
+      ['不是 JSON', '<html>502 Bad Gateway</html>'],
+      ['API 回報錯誤', JSON.stringify({ query_status: 'unknown_auth_key' })],
+      ['沒有結果（data 是說明文字）', JSON.stringify({ query_status: 'no_result', data: 'Your search did not yield any results' })],
+      [
+        '狀態不是 ok，即使 data 剛好是陣列',
+        JSON.stringify({
+          query_status: 'illegal_days',
+          data: [{ ioc: 'http://x.example', ioc_type: 'url', confidence_level: 100, first_seen: '2026-11-19 00:00:00 UTC' }],
+        }),
+      ],
+    ])('%s → 視為抓取失敗，不產生清單', (_, failedJson) => {
+      expect(buildMaliciousList({ urlhausCsv: null, openphishText: null, threatfoxJson: failedJson, previous: null, now })).toBeNull();
+    });
+  });
+
   it('OpenPhish：每行一個網址，正規化後成為釣魚紀錄，發現時間為這次更新', () => {
     const list = buildMaliciousList({
       urlhausCsv: null,
@@ -275,7 +443,7 @@ describe('buildMaliciousList', () => {
     });
 
     expect(list).toEqual({
-      sourceUpdatedAt: { URLhaus: null, OpenPhish: '2026-11-20T00:00:00.000Z' },
+      sourceUpdatedAt: updatedAt({ OpenPhish: '2026-11-20T00:00:00.000Z' }),
       entries: [
         {
           url: 'http://bank-verify.example/a?b=1',
@@ -293,5 +461,45 @@ describe('buildMaliciousList', () => {
         },
       ],
     });
+  });
+});
+
+describe('uniqueUrlCount（首頁數據卡的「已知惡意網址」筆數）', () => {
+  it('同一個網址被多個來源收錄只算一筆', () => {
+    const entry = (url: string, source: ListSource) => ({
+      url,
+      source,
+      threat: 'malware' as const,
+      firstSeen: '2026-11-19T00:00:00.000Z',
+      lastSeen: '2026-11-19T00:00:00.000Z',
+    });
+    const list = {
+      sourceUpdatedAt: updatedAt({}),
+      entries: [
+        entry('http://shared.example/a.exe', 'URLhaus'),
+        entry('http://shared.example/a.exe', 'ThreatFox'),
+        entry('http://only-urlhaus.example/b.exe', 'URLhaus'),
+      ],
+    };
+    expect(uniqueUrlCount(list)).toBe(2);
+  });
+
+  it('網址分析視為同一個的網址也只算一筆（http 與 https、網域前的 user@）', () => {
+    const entry = (url: string, source: ListSource) => ({
+      url,
+      source,
+      threat: 'malware' as const,
+      firstSeen: '2026-11-19T00:00:00.000Z',
+      lastSeen: '2026-11-19T00:00:00.000Z',
+    });
+    const list = {
+      sourceUpdatedAt: updatedAt({}),
+      entries: [
+        entry('http://x.example/a.exe', 'URLhaus'),
+        entry('https://x.example/a.exe', 'ThreatFox'),
+        entry('https://bank.example@x.example/a.exe', 'OpenPhish'),
+      ],
+    };
+    expect(uniqueUrlCount(list)).toBe(1);
   });
 });
