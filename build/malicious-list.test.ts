@@ -422,6 +422,13 @@ describe('buildMaliciousList', () => {
       ['不是 JSON', '<html>502 Bad Gateway</html>'],
       ['API 回報錯誤', JSON.stringify({ query_status: 'unknown_auth_key' })],
       ['沒有結果（data 是說明文字）', JSON.stringify({ query_status: 'no_result', data: 'Your search did not yield any results' })],
+      [
+        '狀態不是 ok，即使 data 剛好是陣列',
+        JSON.stringify({
+          query_status: 'illegal_days',
+          data: [{ ioc: 'http://x.example', ioc_type: 'url', confidence_level: 100, first_seen: '2026-11-19 00:00:00 UTC' }],
+        }),
+      ],
     ])('%s → 視為抓取失敗，不產生清單', (_, failedJson) => {
       expect(buildMaliciousList({ urlhausCsv: null, openphishText: null, threatfoxJson: failedJson, previous: null, now })).toBeNull();
     });

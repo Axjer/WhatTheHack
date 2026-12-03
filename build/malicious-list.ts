@@ -5,8 +5,7 @@ import {
   type MaliciousEntry,
   type MaliciousList,
 } from '../src/analysis/analyzeUrl.ts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { DAY_MS, STALE_AFTER_MS } from '../src/time.ts';
 
 /**
  * 掉出今天的資料後，從最後發現起再保留多久才真正移除。
@@ -104,13 +103,11 @@ const TRUNCATION_CHECK_MIN_PREVIOUS = 1000;
 /** 今天的筆數不到上一份的這個比例，就視為殘缺 */
 const TRUNCATION_RATIO = 0.1;
 
-/** 上一份在這段時間內更新過才檢查資料是否殘缺（與網址分析頁的過期提醒同為 48 小時） */
-const TRUNCATION_CHECK_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 /**
  * 今天的資料看起來殘缺（例如只拿到幾列的錯誤回應）：筆數驟減到不到上一份的 10%。
  * - 只檢查沒有保留期的來源（URLhaus）：有保留期的來源，掉出今天資料的紀錄本來就會留下來，殘缺也不會清空清單。
- * - 上一份超過 48 小時沒更新就不再檢查：筆數是真的大幅減少時，最多沿用兩天就接受新資料，不會永遠卡在舊清單
+ * - 上一份已過期（超過 STALE_AFTER_MS，與網址分析頁的過期提醒相同的 48 小時）就不再檢查：筆數是真的大幅減少時，最多沿用兩天就接受新資料，不會永遠卡在舊清單
  *   （這段期間網址分析頁會顯示過期提醒）。
  */
 function looksTruncated(
@@ -121,7 +118,7 @@ function looksTruncated(
   now: Date,
 ): boolean {
   if (RETENTION_MS[source] > 0 || previousOfSource.length < TRUNCATION_CHECK_MIN_PREVIOUS) return false;
-  if (!previousUpdatedAt || now.getTime() - Date.parse(previousUpdatedAt) > TRUNCATION_CHECK_MAX_AGE_MS) return false;
+  if (!previousUpdatedAt || now.getTime() - Date.parse(previousUpdatedAt) > STALE_AFTER_MS) return false;
   return fresh.length < previousOfSource.length * TRUNCATION_RATIO;
 }
 
@@ -214,12 +211,15 @@ type ThreatFoxIoc = {
  * （ThreatFox 的 last_seen 常是 null，用它會讓保留期提早結束）。
  */
 function fromThreatFox(json: string, time: string): MaliciousEntry[] {
-  let data: unknown;
+  let response: { query_status?: unknown; data?: unknown } | null;
   try {
-    data = (JSON.parse(json) as { data?: unknown } | null)?.data;
+    response = JSON.parse(json) as typeof response;
   } catch {
     return [];
   }
+  // 官方文件沒寫錯誤回應長什麼樣：狀態不是 ok 就一律當成失敗，不看 data
+  if (response?.query_status !== 'ok') return [];
+  const data = response.data;
   if (!Array.isArray(data)) return [];
   const entries: MaliciousEntry[] = [];
   for (const ioc of data as ThreatFoxIoc[]) {

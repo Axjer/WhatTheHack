@@ -169,6 +169,38 @@ describe('共用平台只比對完整網址', () => {
     expect(analyzed('https://attacker.github.io/blog')).toMatchObject({ verdict: 'no-record', sharedPlatform: true });
   });
 
+  describe('任何人都能上傳內容的大型服務：清單收錄其中一個網址，不會連累整個網域', () => {
+    // 真實情況：URLhaus 收錄 gitlab.com 上的惡意檔案；ThreatFox 收錄竊密程式藏設定用的 Steam 個人頁、Telegram 頻道、Pastebin
+    const list: MaliciousEntry[] = [
+      'https://gitlab.com/attacker/payload/-/raw/main/a.exe',
+      'https://bitbucket.org/attacker/repo/downloads/b.exe',
+      'https://steamcommunity.com/profiles/76561199000000000',
+      'https://t.me/dead_drop_channel',
+      'https://pastebin.com/raw/abc123',
+      'https://mega.nz/file/xyz',
+    ].map((url) => ({ url, source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' }));
+    const verdictOf = (input: string) => {
+      const result = analyzeUrl(input, list);
+      return result.status === 'analyzed' ? result.verdict : null;
+    };
+
+    it.each([
+      'https://gitlab.com/gitlab-org/gitlab',
+      'https://bitbucket.org/atlassian/python-bitbucket',
+      'https://steamcommunity.com/id/my-friend',
+      'https://t.me/some_news_channel',
+      'https://pastebin.com/raw/xyz789',
+      'https://mega.nz/file/my-photos',
+    ])('同一服務的其他網址 → 查無紀錄（%s）', (input) => {
+      expect(verdictOf(input)).toBe('no-record');
+    });
+
+    it('被收錄的那個網址本身 → 仍是已知惡意', () => {
+      expect(verdictOf('https://steamcommunity.com/profiles/76561199000000000')).toBe('known-malicious');
+      expect(verdictOf('https://t.me/dead_drop_channel')).toBe('known-malicious');
+    });
+  });
+
   describe('被收錄的是平台上某個使用者的整個子網域（只有網域、沒有路徑）', () => {
     const list: MaliciousEntry[] = [
       // ThreatFox 的網域型紀錄，例如架在 Cloudflare Pages 上的釣魚站
