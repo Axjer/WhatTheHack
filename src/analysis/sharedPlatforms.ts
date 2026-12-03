@@ -52,7 +52,6 @@ export const sharedPlatforms: readonly string[] = [
   'dl.dropboxusercontent.com',
   'mediafire.com',
   'mega.nz',
-  'cdn.discordapp.com',
   'wordpress.com',
   'weebly.com',
   // 社群與貼文：惡意程式常把設定藏在個人頁或貼文裡（ThreatFox 會收錄這類網址），不能因此連累整個服務
@@ -61,4 +60,10 @@ export const sharedPlatforms: readonly string[] = [
   'telegram.me',
   'telegra.ph',
   'pastebin.com',
+  // 竊密程式把偷到的資料傳出去用的 Discord webhook、Telegram Bot API（ThreatFox 會收錄這類網址）；
+  // discordapp.com 也涵蓋放檔案的 cdn.discordapp.com
+  'discord.com',
+  'discordapp.com',
+  'discordapp.net',
+  'api.telegram.org',
 ];

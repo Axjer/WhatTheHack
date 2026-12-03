@@ -3,8 +3,9 @@ import type { Threat, UrlAnalysis, Verdict, WarningSign } from '../analysis/anal
 import { interactiveClass } from '../styles';
 import { noRecordText, verdictLight } from '../verdictLight';
 
-const threatLabel: Record<Threat, string> = { phishing: '釣魚', malware: '惡意程式下載' };
-const threatPhrase: Record<Threat, string> = { phishing: '騙取帳號密碼', malware: '散布惡意程式' };
+// malware 涵蓋散布惡意程式的網址（URLhaus）與惡意程式的控制伺服器（ThreatFox 的 C2），所以用通用說法
+const threatLabel: Record<Threat, string> = { phishing: '釣魚', malware: '惡意程式' };
+const threatPhrase: Record<Threat, string> = { phishing: '騙取帳號密碼', malware: '進行惡意程式攻擊' };
 
 /** 符合的警訊的白話說明；host 為 defang 後的網域 */
 const warningSignText: Record<WarningSign, (host: string) => ReactNode> = {

@@ -152,7 +152,7 @@ describe('網址分析頁', () => {
     expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
     expect(verdictHeading()).toHaveFocus();
     const card = verdictCard();
-    expect(within(card).getByText('這個網址曾被通報用來騙取帳號密碼、散布惡意程式，請不要點擊。')).toBeInTheDocument();
+    expect(within(card).getByText('這個網址曾被通報用來騙取帳號密碼、進行惡意程式攻擊，請不要點擊。')).toBeInTheDocument();
     expect(within(card).getByText('2 個來源命中')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '建議行動' })).toBeInTheDocument();
   });
@@ -225,7 +225,7 @@ describe('網址分析頁', () => {
 
     const tags = within(details).getByRole('region', { name: '標籤與時間' });
     expect(within(tags).getByText('釣魚')).toBeInTheDocument();
-    expect(within(tags).getByText('惡意程式下載')).toBeInTheDocument();
+    expect(within(tags).getByText('惡意程式')).toBeInTheDocument();
 
     const sources = within(details).getByRole('region', { name: '來源比對' });
     const rows = within(sources).getAllByRole('row').slice(1);
@@ -254,7 +254,7 @@ describe('網址分析頁', () => {
     await analyze('https://c2-panel.example/gate.php');
 
     expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
-    expect(within(verdictCard()).getByText('這個網址所在的網域曾被通報用來散布惡意程式，請不要點擊。')).toBeInTheDocument();
+    expect(within(verdictCard()).getByText('這個網址所在的網域曾被通報用來進行惡意程式攻擊，請不要點擊。')).toBeInTheDocument();
 
     await user.click(screen.getByText('分析報告（詳細）'));
     const details = screen.getByText('分析報告（詳細）').closest('details')!;

@@ -96,7 +96,7 @@ Issue 記錄在 GitHub 的 Axjer/WhatTheHack 儲存庫（使用 `gh` CLI 操作�
 ### 資料更新（GitHub Actions，每日）
 
 - 觸發：cron-job.org 每天台灣時間 06:07 呼叫 GitHub API 觸發 workflow（主要），GitHub 排程留作備援（常延遲數小時）。設定與 token 更新見 `docs/daily-update.md`。
-- 惡意網址清單：合併 URLhaus、OpenPhish（免費版）與 ThreatFox，產生靜態檔隨網站部署。ThreatFox 用 API 抓近 7 天、只收網址與網域且信心度至少 50，掉出後保留 30 天（最後發現記為最後一次出現在 API 的抓取時間）；與 URLhaus 共用 abuse.ch 的 Auth-Key（#46）。任一來源抓不到、解析不出網址，或沒有保留期的來源（URLhaus）筆數驟減到不到上一份的 10%（上一份至少 1,000 筆、且 48 小時內更新過時才檢查，避免筆數真的減少時永遠卡住），都視為抓取失敗，沿用上一份該來源的紀錄與更新時間；有保留期的來源（OpenPhish、ThreatFox）沿用時仍移除超過保留期的紀錄。URLhaus 抓 `online.csv`（目前仍在線上的網址，不限收錄時間），不用只收近 30 天新增的 `recent.csv`（#32）；同時把筆數寫進小型統計檔 `stats.json`，首頁數據卡只讀這個檔，不下載整份清單。
+- 惡意網址清單：合併 URLhaus、OpenPhish（免費版）與 ThreatFox，產生靜態檔隨網站部署。ThreatFox 用 API 抓近 7 天、只收網址與網域且信心度至少 50，掉出後保留 30 天（最後發現記為最後一次出現在 API 的抓取時間）；與 URLhaus 共用 abuse.ch 的 Auth-Key（#46）。任一來源抓不到、解析不出網址，或沒有保留期的來源（URLhaus）筆數驟減到不到上一份的 10%（上一份至少 1,000 筆、且 48 小時內更新過時才檢查，避免筆數真的減少時永遠卡住），都視為抓取失敗，沿用上一份該來源的紀錄與更新時間；有保留期的來源（OpenPhish、ThreatFox）沿用時仍移除超過保留期的紀錄。URLhaus 抓 `online.csv`（目前仍在線上的網址，不限收錄時間），不用只收近 30 天新增的 `recent.csv`（#32）；同時把筆數（不重複的網址數，同一網址被多個來源收錄只算一筆）寫進小型統計檔 `stats.json`，首頁數據卡只讀這個檔，不下載整份清單。
 - 顯示資料更新時間（例：「清單更新於：2026-11-13 08:00」）；超過 48 小時未更新時顯示提醒。
 
 ### 最新情資

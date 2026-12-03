@@ -178,6 +178,10 @@ describe('共用平台只比對完整網址', () => {
       'https://t.me/dead_drop_channel',
       'https://pastebin.com/raw/abc123',
       'https://mega.nz/file/xyz',
+      // 竊密程式把偷到的資料傳出去用的 Discord webhook 與 Telegram Bot API
+      'https://discord.com/api/v10/channels/123/messages',
+      'https://discordapp.com/api/webhooks/456/def',
+      'https://api.telegram.org/bot123:abc/sendDocument',
     ].map((url) => ({ url, source: 'ThreatFox', threat: 'malware', firstSeen: '2026-11-01T00:00:00Z', lastSeen: '2026-11-02T00:00:00Z' }));
     const verdictOf = (input: string) => {
       const result = analyzeUrl(input, list);
@@ -191,6 +195,9 @@ describe('共用平台只比對完整網址', () => {
       'https://t.me/some_news_channel',
       'https://pastebin.com/raw/xyz789',
       'https://mega.nz/file/my-photos',
+      'https://discord.com/invite/my-server',
+      'https://discordapp.com/channels/1/2',
+      'https://api.telegram.org/bot999:xyz/getMe',
     ])('同一服務的其他網址 → 查無紀錄（%s）', (input) => {
       expect(verdictOf(input)).toBe('no-record');
     });

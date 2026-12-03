@@ -98,6 +98,14 @@ export function buildMaliciousList({
   return { sourceUpdatedAt, entries: merged };
 }
 
+/**
+ * 清單裡不重複的網址數（首頁數據卡的「已知惡意網址」）。
+ * 清單的每一筆是「來源＋網址」，同一個網址被多個來源收錄（例如 URLhaus 與 ThreatFox）只算一筆。
+ */
+export function uniqueUrlCount(list: MaliciousList): number {
+  return new Set(list.entries.map((entry) => entry.url)).size;
+}
+
 /** 上一份至少有這麼多筆才檢查資料是否殘缺：筆數少時自然波動大 */
 const TRUNCATION_CHECK_MIN_PREVIOUS = 1000;
 /** 今天的筆數不到上一份的這個比例，就視為殘缺 */

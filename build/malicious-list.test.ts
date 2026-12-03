@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ListSource, MaliciousList } from '../src/analysis/analyzeUrl.ts';
-import { buildMaliciousList } from './malicious-list.ts';
+import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
 
 /** 各來源的更新時間；沒給的來源為 null（從未成功更新） */
 function updatedAt(times: Partial<Record<ListSource, string>>): MaliciousList['sourceUpdatedAt'] {
@@ -461,5 +461,26 @@ describe('buildMaliciousList', () => {
         },
       ],
     });
+  });
+});
+
+describe('uniqueUrlCount（首頁數據卡的「已知惡意網址」筆數）', () => {
+  it('同一個網址被多個來源收錄只算一筆', () => {
+    const entry = (url: string, source: ListSource) => ({
+      url,
+      source,
+      threat: 'malware' as const,
+      firstSeen: '2026-11-19T00:00:00.000Z',
+      lastSeen: '2026-11-19T00:00:00.000Z',
+    });
+    const list = {
+      sourceUpdatedAt: updatedAt({}),
+      entries: [
+        entry('http://shared.example/a.exe', 'URLhaus'),
+        entry('http://shared.example/a.exe', 'ThreatFox'),
+        entry('http://only-urlhaus.example/b.exe', 'URLhaus'),
+      ],
+    };
+    expect(uniqueUrlCount(list)).toBe(2);
   });
 });

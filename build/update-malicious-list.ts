@@ -13,7 +13,7 @@ import { writeFile } from 'node:fs/promises';
 import { listSources, type MaliciousList } from '../src/analysis/analyzeUrl.ts';
 import type { StatsFile } from '../src/data/stats.ts';
 import { fetchText, readPrevious } from './fetch.ts';
-import { buildMaliciousList } from './malicious-list.ts';
+import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
 
 const OUTPUT = new URL('../public/data/malicious-urls.json', import.meta.url);
 /** 首頁數據卡只讀這個小檔，不下載整份清單 */
@@ -75,9 +75,9 @@ if (!list) {
   console.warn('所有來源都失敗，也沒有上一份清單：保留現有檔案，不覆蓋');
 } else {
   await writeFile(OUTPUT, `${JSON.stringify(list)}\n`);
-  const stats: StatsFile = { maliciousUrlCount: list.entries.length };
+  const stats: StatsFile = { maliciousUrlCount: uniqueUrlCount(list) };
   await writeFile(STATS_OUTPUT, `${JSON.stringify(stats)}\n`);
-  console.log(`惡意網址清單：共 ${list.entries.length} 筆`);
+  console.log(`惡意網址清單：共 ${list.entries.length} 筆紀錄（不重複的網址 ${stats.maliciousUrlCount} 個）`);
   for (const source of listSources) {
     const count = list.entries.filter((entry) => entry.source === source).length;
     const updatedAt = list.sourceUpdatedAt[source];

@@ -62,7 +62,7 @@ const steps: Step[] = [
     detail: (
       <>
         <p>
-          惡意網址清單由 URLhaus、OpenPhish 與 ThreatFox 每天彙整，收錄已被通報用來騙取帳號密碼或散布惡意程式的網址。系統同時比對完整網址和網域：網域被通報過，同一個網域下的其他網址也算。
+          惡意網址清單由 URLhaus、OpenPhish 與 ThreatFox 每天彙整，收錄已被通報用來騙取帳號密碼或進行惡意程式攻擊的網址。系統同時比對完整網址和網域：網域被通報過，同一個網域下的其他網址也算。
         </p>
         <p className="mt-3 text-text-secondary">
           例外：Google 雲端硬碟（<ExampleUrl>drive.google.com</ExampleUrl>）、GitHub Pages（
