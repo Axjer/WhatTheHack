@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { Threat, UrlAnalysis, Verdict, WarningSign } from '../analysis/analyzeUrl';
 import { interactiveClass } from '../styles';
 import { noRecordText, verdictLight } from '../verdictLight';
@@ -37,19 +37,47 @@ function judgmentOf(result: UrlAnalysis): string {
   return `${subject}曾被通報用來${purpose}，請不要點擊。`;
 }
 
-const actionSteps: Record<Verdict, string[]> = {
-  'known-malicious': ['不要點擊或轉傳', '回報 IT 或資安窗口', '若已點擊，立即更改密碼'],
-  suspicious: [
-    '先不要點擊，也不要在連結開啟的頁面輸入帳號密碼',
-    '用電話或官方 App 向寄件人或該單位確認',
-    '不確定時，交給 IT 或資安窗口判斷',
-  ],
-  'no-record': [
-    '先用電話或其他管道向寄件人確認，不要直接回覆原訊息',
-    '不確定時，交給 IT 或資安窗口判斷',
-    '不要在連結開啟的頁面輸入帳號密碼',
-  ],
+/** 165 反詐騙諮詢專線：一般民眾都找得到的求助管道（本站使用者不一定有 IT 或資安窗口可問） */
+const ASK_165 = '不確定時，可撥打 165 反詐騙諮詢專線詢問';
+
+/** 點開後的共同建議（可疑、查無紀錄）；已知惡意更嚴格：任何資料都不要輸入 */
+const IF_PASSWORD_ENTERED = '如果已經輸入帳號密碼，立即更改密碼';
+
+/**
+ * 建議行動：依使用者的處境分兩組。不是依序執行的步驟，所以不編號。
+ * 很多人是點開之後才來查，所以每種判定都有「已經點擊」該怎麼做。
+ */
+const actionGroups: Record<Verdict, { notClicked: string[]; clicked: string[] }> = {
+  'known-malicious': {
+    notClicked: ['不要點擊，也不要轉傳給別人', '直接刪除這則訊息，或撥打 165 反詐騙諮詢專線檢舉'],
+    clicked: ['不要在開啟的頁面輸入任何資料', IF_PASSWORD_ENTERED],
+  },
+  suspicious: {
+    notClicked: ['先不要點擊', '向官方或該單位進行確認', ASK_165],
+    clicked: ['不要在開啟的頁面輸入帳號密碼', IF_PASSWORD_ENTERED],
+  },
+  'no-record': {
+    notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', ASK_165],
+    clicked: ['不要在開啟的頁面輸入帳號密碼', IF_PASSWORD_ENTERED],
+  },
 };
+
+/** 建議行動的一組：小標題（也是清單的名稱）＋圓點清單 */
+function ActionGroup({ title, items }: { title: string; items: string[] }) {
+  const titleId = useId();
+  return (
+    <div>
+      <h3 id={titleId} className="font-bold">
+        {title}
+      </h3>
+      <ul aria-labelledby={titleId} className="mt-2 flex list-disc flex-col gap-1.5 pl-6 marker:text-text-secondary">
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -144,14 +172,13 @@ export default function AnalysisReport({ result, now }: AnalysisReportProps) {
         </section>
 
         <section aria-labelledby="analysis-actions" className={cardClass}>
-          <h2 id="analysis-actions" className="text-lg font-bold">
+          <h2 id="analysis-actions" className="text-xl font-bold">
             建議行動
           </h2>
-          <ol className="mt-3 flex list-decimal flex-col gap-2 pl-6 marker:text-text-secondary">
-            {actionSteps[result.verdict].map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
+          <div className="mt-4 flex flex-col gap-5">
+            <ActionGroup title="尚未點擊" items={actionGroups[result.verdict].notClicked} />
+            <ActionGroup title="已經點擊" items={actionGroups[result.verdict].clicked} />
+          </div>
         </section>
       </div>
 

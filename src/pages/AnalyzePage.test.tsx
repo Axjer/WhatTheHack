@@ -154,13 +154,43 @@ describe('網址分析頁', () => {
     const card = verdictCard();
     expect(within(card).getByText('這個網址曾被通報用來騙取帳號密碼、散布惡意程式，請不要點擊。')).toBeInTheDocument();
     expect(within(card).getByText('2 個來源命中')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '建議行動' })).toBeInTheDocument();
+  });
 
+  it.each([
+    {
+      verdict: '已知惡意',
+      url: 'https://evil-login.example/pay',
+      notClicked: ['不要點擊，也不要轉傳給別人', '直接刪除這則訊息，或撥打 165 反詐騙諮詢專線檢舉'],
+      clicked: ['不要在開啟的頁面輸入任何資料', '如果已經輸入帳號密碼，立即更改密碼'],
+    },
+    {
+      verdict: '可疑',
+      url: 'https://bit.ly/3abcDEF',
+      notClicked: ['先不要點擊', '向官方或該單位進行確認', '不確定時，可撥打 165 反詐騙諮詢專線詢問'],
+      clicked: ['不要在開啟的頁面輸入帳號密碼', '如果已經輸入帳號密碼，立即更改密碼'],
+    },
+    {
+      verdict: '查無紀錄',
+      url: 'example.org',
+      notClicked: ['先用電話或其他管道向寄件人確認，不要直接回覆原訊息', '不確定時，可撥打 165 反詐騙諮詢專線詢問'],
+      clicked: ['不要在開啟的頁面輸入帳號密碼', '如果已經輸入帳號密碼，立即更改密碼'],
+    },
+  ])('$verdict：建議行動分成「尚未點擊」與「已經點擊」兩組（不編號）', async ({ url, notClicked, clicked }) => {
+    const { analyze } = await setup();
+    await analyze(url);
     const actions = screen.getByRole('region', { name: '建議行動' });
-    expect(within(actions).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      '不要點擊或轉傳',
-      '回報 IT 或資安窗口',
-      '若已點擊，立即更改密碼',
-    ]);
+    const items = (name: string) => {
+      const list = within(actions).getByRole('list', { name });
+      expect(list.tagName).toBe('UL');
+      return within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+    };
+
+    expect(items('尚未點擊')).toEqual(notClicked);
+    expect(items('已經點擊')).toEqual(clicked);
+    expect(actions).not.toHaveTextContent(/IT|資安窗口/);
   });
 
   it('查無紀錄：燈號（文字標籤，不放 emoji）與固定文案', async () => {
@@ -170,7 +200,7 @@ describe('網址分析頁', () => {
     expect(verdictHeading()!.textContent).toBe('判定結果：查無紀錄');
     expect(
       within(verdictCard()).getByText(
-        '目前的資料庫中沒有這個網址的紀錄。這不代表它安全；如果訊息來源可疑，請先向寄件人或 IT 人員確認。',
+        '目前的資料庫中沒有這個網址的紀錄。這不代表它安全；如果訊息來源可疑，請先向寄件人確認，或撥打 165 反詐騙諮詢專線詢問。',
       ),
     ).toBeInTheDocument();
   });
