@@ -79,12 +79,10 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **現況**：URLhaus 恢復後筆數增為 222,929 筆，檔案 27.0 MB（gzip 傳輸 3.8 MB），仍偏大。
 - **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間。桌機上約 17 萬筆時，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是可優化的地方。
 
-### TODO 2：#10 無障礙與 SEO 收尾（`ready-for-agent`）
+### TODO 2：#10 無障礙與 SEO 收尾（已實作於分支 `issue-10-a11y-seo`，待合併）
 
-- **各頁 title／description**：還沒做。目前只有 `index.html` 一組，`vite.config.ts` 把同一份複製給每個子頁面。長尾關鍵字見 #10。
-- **description 文案要改**：`index.html` 的「用白話告訴你能不能點」與 #3 的決定牴觸（查無紀錄不代表安全，不寫「能不能點」）。
-- **對比度**：`build/color-tokens.test.ts` 沒涵蓋 `surface-hero` 底色與半透明文字（如 `text-surface-raised/80`）。
-- **人工檢查**：1440px 與 390px 看四個頁面、全站鍵盤操作。
+- 各頁的 title／description 在 `src/routes.ts`，建置時由 `build/static-entries.ts` 寫進各頁 HTML，站內換頁由 `src/components/DocumentMeta.tsx` 同步。
+- 對比度測試已涵蓋 `surface-hero` 底色與半透明文字；四個頁面已用 Chrome（axe-core）在 1440px 與 390px 檢查，並走過全站鍵盤操作。
 
 ### TODO 3：留意 URLhaus 下載時間
 

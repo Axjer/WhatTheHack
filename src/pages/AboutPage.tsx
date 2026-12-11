@@ -19,9 +19,9 @@ type SectionId = (typeof sections)[number]['id'];
 
 const sectionTitle = (id: SectionId) => sections.find((section) => section.id === id)!.title;
 
-/** 範例網址：以 defang 格式顯示、等寬字、不可點擊 */
+/** 範例網址：以 defang 格式顯示、等寬字、不可點擊；一行放得下時不從中間斷開 */
 function ExampleUrl({ children }: { children: string }) {
-  return <span className="font-mono break-all">{children}</span>;
+  return <span className="font-mono wrap-anywhere">{children}</span>;
 }
 
 /** 警訊（三項，GLOSSARY.md）：白話說明＋defang 後的範例 */
@@ -214,12 +214,12 @@ function IntelExplanation() {
           每篇摘要都標上 <AiSummaryTag />，並附上「閱讀原文（英文）」連結。
         </p>
         {/* 提醒用帶藍的淺色底：紅黃灰只留給判定結果 */}
-        <div className="mt-4 rounded-xl bg-surface-sunken p-4 md:px-6">
+        <aside className="mt-4 rounded-xl bg-surface-sunken p-4 md:px-6">
           <p className="font-bold">AI 摘要可能出錯</p>
           <p className="mt-1">
             AI 可能誤解原文、漏掉重點，或寫錯數字與產品名稱。新聞和你有關時，請點「閱讀原文（英文）」確認，以原文為準。
           </p>
-        </div>
+        </aside>
       </div>
 
       <div className="mt-6">

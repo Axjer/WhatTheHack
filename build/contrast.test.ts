@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, parseColorTokens } from './contrast';
+import { blend, contrastRatio, parseColorTokens } from './contrast';
 
 const white = { l: 1, c: 0, h: 0 };
 
@@ -13,6 +13,19 @@ describe('contrastRatio', () => {
     const red = { l: 0.62796, c: 0.25768, h: 29.2339 };
     expect(contrastRatio(red, white)).toBeCloseTo(4, 1);
     expect(contrastRatio(white, red)).toBeCloseTo(4, 1);
+  });
+});
+
+describe('blend', () => {
+  it('半透明的黑疊在白底上，對比度等同疊出來的灰（50% 約為 #808080，對白色約 3.95:1）', () => {
+    const black = { l: 0, c: 0, h: 0 };
+    expect(contrastRatio(blend(black, 0.5, white), white)).toBeCloseTo(3.95, 1);
+  });
+
+  it('不透明度 1 是上層顏色，0 是底色', () => {
+    const black = { l: 0, c: 0, h: 0 };
+    expect(contrastRatio(blend(black, 1, white), white)).toBeCloseTo(21, 2);
+    expect(contrastRatio(blend(black, 0, white), white)).toBeCloseTo(1, 2);
   });
 });
 

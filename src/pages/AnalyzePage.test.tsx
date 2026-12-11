@@ -246,6 +246,17 @@ describe('網址分析頁', () => {
     expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['命中', '命中', '未命中']);
   });
 
+  it('沒有時間可顯示時，螢幕閱讀器讀到「無」，而不是畫面上的「—」', async () => {
+    const { user, analyze } = await setup();
+    await analyze('https://example.com');
+    await user.click(screen.getByText('分析報告（詳細）'));
+
+    for (const row of within(screen.getByRole('table')).getAllByRole('row').slice(1)) {
+      expect(within(row).getByRole('cell', { name: '無' })).toBeInTheDocument();
+    }
+    for (const dash of screen.getAllByText('—')) expect(dash).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('可疑：燈號（文字標籤，不放 emoji）並以白話說明符合的警訊', async () => {
     const { analyze } = await setup();
     await analyze('https://bit.ly/3abcDEF');
