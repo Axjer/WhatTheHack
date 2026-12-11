@@ -60,7 +60,7 @@ const textOnBackground = [
   ['unknown', 'unknown-bg'],
 ] as const;
 
-/** focus 外框、輸入框邊框與輪播箭頭：3:1 即可。輪播指示線沒輪到的那條依規格是淡色，不在此列 */
+/** focus 外框與輪播箭頭：3:1 即可。輸入框邊框與沒輪到的輪播指示線刻意用淡色，不在此列 */
 const uiOnBackground = [
   // focus 外框
   ['primary', 'surface'],
@@ -68,9 +68,6 @@ const uiOnBackground = [
   ['primary', 'surface-muted'],
   ['primary', 'surface-raised'],
   ['surface-raised', 'navy'],
-  // 網址輸入框的邊框：外側是卡片，內側是輸入框底色
-  ['text-primary/50', 'surface-raised'],
-  ['text-primary/50', 'surface'],
   // 輪播左右箭頭（hover 時底色變淺灰）
   ['navy', 'surface-raised'],
   ['navy', 'surface-muted'],
