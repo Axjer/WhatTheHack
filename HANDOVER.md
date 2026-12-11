@@ -1,6 +1,6 @@
 # 駭你好：專案交接文件
 
-> **快照時間**：2026-12-11，PR #49 上線之後。沒有做到一半的工作。
+> **快照時間**：2026-12-11，PR #49 上線之後。#10 已實作於分支 `issue-10-a11y-seo`，待合併。
 >
 > **開工前必讀**：`CLAUDE.md`（產品規格與視覺規範，以它為準）、`GLOSSARY.md`（術語）。repo 沒有 `AGENTS.md`／`GEMINI.md`，你的工具可能不會自動載入 `CLAUDE.md`，請主動讀。
 >
@@ -20,7 +20,7 @@
 ```text
 src/
 ├── main.tsx, App.tsx    進入點與路由
-├── routes.ts            四個頁面的路徑（唯一來源）
+├── routes.ts            四個頁面的路徑、標題與描述（唯一來源）
 ├── analysis/            網址分析核心：純函式、不連網
 ├── pages/               HomePage、HeroCarousel、AnalyzePage、IntelPage、AboutPage、NotFoundPage
 ├── components/          NavBar、Footer、AnalysisReport、KevProducts 等

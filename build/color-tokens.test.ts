@@ -60,7 +60,7 @@ const textOnBackground = [
   ['unknown', 'unknown-bg'],
 ] as const;
 
-/** 辨認互動元件所需的外框與圖示：3:1 即可 */
+/** focus 外框、輸入框邊框與輪播箭頭：3:1 即可。輪播指示線沒輪到的那條依規格是淡色，不在此列 */
 const uiOnBackground = [
   // focus 外框
   ['primary', 'surface'],

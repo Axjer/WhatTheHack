@@ -48,7 +48,7 @@ Issue 記錄在 GitHub 的 Axjer/WhatTheHack 儲存庫（使用 `gh` CLI 操作�
 | `--color-warning` / `--color-warning-bg` | `oklch(80% 0.15 85)` / `oklch(96% 0.05 90)` | 可疑（黃底上一律用深色字） |
 | `--color-unknown` / `--color-unknown-bg` | `oklch(50% 0.01 255)` / `oklch(94% 0.005 255)` | 查無紀錄（實線外框） |
 
-實作時以工具檢查對比度，微調至符合 WCAG AA（文字 4.5:1；focus 外框、輸入框邊框等辨認互動元件所需的線條 3:1）。新的文字與底色組合要加進 `build/color-tokens.test.ts`。
+實作時以工具檢查對比度，微調至符合 WCAG AA（文字 4.5:1；focus 外框與輸入框邊框 3:1）。新的文字與底色組合要加進 `build/color-tokens.test.ts`。
 
 ### 字型與排版
 

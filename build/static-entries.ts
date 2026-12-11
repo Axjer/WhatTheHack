@@ -25,7 +25,7 @@ function withMeta(template: string, { title, description }: PageMeta): string {
 /**
  * GitHub Pages 只提供靜態檔案：每個頁面需要自己的 index.html（直接開啟時回傳 200），
  * 另外用 404.html 讓未知路徑也由 React 處理。內容都是建置出來的 index.html，只換上該頁的標題與描述，
- * 不執行 JavaScript 的搜尋引擎與連結預覽也看得到。file 是相對於輸出資料夾的路徑。
+ * 不執行 JavaScript 的搜尋引擎與連結預覽也看得到（範本裡原本的標題與描述只在開發時出現）。file 是相對於輸出資料夾的路徑。
  */
 export function staticEntries(
   template: string,
