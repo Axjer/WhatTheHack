@@ -1,10 +1,10 @@
 # 駭你好：專案交接文件
 
-> **快照時間**：2026-12-11，`main` @ `9c1b942`。沒有未合併的 PR，也沒有做到一半的分支。
+> **快照時間**：2026-12-11，PR #49 上線之後。沒有做到一半的工作。
 >
 > **開工前必讀**：`CLAUDE.md`（產品規格與視覺規範，以它為準）、`GLOSSARY.md`（術語）。repo 沒有 `AGENTS.md`／`GEMINI.md`，你的工具可能不會自動載入 `CLAUDE.md`，請主動讀。
 >
-> **最急的事**：確認 URLhaus 的修正部署後有效，見 [3. TODO 第 1 項](#todo-1確認-urlhaus-恢復更新)。
+> **目前沒有線上故障**。下一步見 [3. TODO](#3-目前進度與-todo)。
 
 ## 1. 專案目標與核心架構
 
@@ -71,14 +71,13 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 ## 3. 目前進度與 TODO
 
-**做到哪一步**：規格中的功能都已完成並上線。最後合併的是 PR #47（加入 ThreatFox）。剩下確認線上修正、收尾與效能量測。
+**做到哪一步**：規格中的功能都已完成並上線。最近完成的是 PR #49（修正 URLhaus 逾時、精簡清單檔、換頁捲回頂端）。剩下效能與收尾。
 
-### TODO 1：確認 URLhaus 恢復更新
+### TODO 1：#34 繼續改善惡意網址清單的載入（先請使用者決定做法）
 
-- **現象**：台灣時間 12/7 11:24 之後，每次部署都 `URLhaus：抓取失敗（TimeoutError）`，URLhaus（占清單 92%）停在 12/7。
-- **已修改**：`build/update-malicious-list.ts` 的 URLhaus 逾時由 60 秒放寬到 5 分鐘、失敗再試一次；任何來源沿用上一份時，Actions 執行頁面會顯示警告。
-- **尚未證實**：「下載太慢」是推測，本機沒有金鑰無法重現，要看部署後的 log。若仍逾時，log 會寫「N 秒、已下載 M MB」：0 MB 代表伺服器沒回應，有數字才是下載太慢。
-- **完成條件**：log 的 URLhaus 那行不再出現「沿用上一份」，而且筆數合理（12/7 約 15 萬）。「筆數驟減」保護在資料過期 48 小時後會停用，所以要人工確認。
+- **已完成**：新格式見 `src/data/maliciousListFile.ts`（也讀得懂舊格式）；清單載完前，網址分析頁會顯示載入提示。
+- **現況**：URLhaus 恢復後筆數增為 222,929 筆，檔案 27.0 MB（gzip 傳輸 3.8 MB），仍偏大。
+- **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間。桌機上約 17 萬筆時，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是可優化的地方。
 
 ### TODO 2：#10 無障礙與 SEO 收尾（`ready-for-agent`）
 
@@ -87,14 +86,15 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **對比度**：`build/color-tokens.test.ts` 沒涵蓋 `surface-hero` 底色與半透明文字（如 `text-surface-raised/80`）。
 - **人工檢查**：1440px 與 390px 看四個頁面、全站鍵盤操作。
 
-### TODO 3：#34 驗收清單檔精簡
+### TODO 3：留意 URLhaus 下載時間
 
-- **已修改**：新格式見 `src/data/maliciousListFile.ts`（也讀得懂舊格式）。以 12/11 線上資料實測：38.0 → 20.5 MB，gzip 約 4.1 → 2.9 MB。清單載完前，網址分析頁會顯示載入提示。
-- **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間（#34 的完成條件之一）。桌機上，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是接下來最值得優化的地方。
+- **背景**：12/7–12/11 因 60 秒逾時而停止更新。原因是下載太慢：12/11 恢復時，整個 `update-list` 步驟花了約 4 分 35 秒。
+- **目前設定**：每次最多 8 分鐘、失敗再試一次（`build/update-malicious-list.ts`）；`deploy.yml` 的 job 上限 30 分鐘，要容得下兩次，調整時兩邊一起改。
+- **怎麼看**：任何來源沒更新到，Actions 執行頁面會顯示警告（部署仍算成功）；log 的「N 秒、已下載 M MB」可分辨是下載太慢（有數字）還是伺服器沒回應（0 MB）。Node 的 `fetch` 另有「5 分鐘內沒收到回應標頭就中斷」的內建限制，屬於後者時加長逾時沒有用。
 
 ### 其他
 
-- **可關閉的 issue**（內容已完成，關閉前先問使用者）：#2、#3、#11、#46。
+- **可關閉的 issue**（內容已完成，關閉前先問使用者）：#2、#3、#11、#46。#34 還沒完成，不要關。
 - **#1（總規格）部分過時**：例如仍寫 Claude Haiku、KEV 橫幅、燈號圖示。與 `CLAUDE.md` 不同時以 `CLAUDE.md` 為準；等 #10 完成再關。
 
 ## 4. 已知問題與踩坑紀錄
@@ -103,12 +103,12 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 | 問題 | 說明 |
 |---|---|
-| URLhaus 抓取逾時 | 已修改，待部署後確認，見 TODO 1 |
+| URLhaus 下載慢 | 已放寬逾時，仍可能再變慢，見 TODO 3 |
 | cron-job.org 的 token 會到期 | 到期日沒有記在 repo，請問使用者。到期後收到 HTTP 401，只剩 GitHub schedule；處理方式見 `docs/daily-update.md` |
 
 ### 環境限制與陷阱
 
-- **不要提交跑出來的資料**：`npm run update-*` 會覆寫有版控的 `public/data/*.json`（清單可達 20 MB）。測完執行 `git restore public/data`。
+- **不要提交跑出來的資料**：`npm run update-*` 會覆寫有版控的 `public/data/*.json`（清單可達 27 MB）。測完執行 `git restore public/data`。
 - **`.env` 沒有被 gitignore**，而 repo 是公開的。本機金鑰只能放 `.env.local`（符合 `*.local`）。
 - **URLhaus 的網址含 Auth-Key**：不要把完整網址印進 log、issue 或 PR。
 - **本機看到「超過 48 小時沒有更新」、情資頁沒有內容是正常的**：佔位資料就是這樣。
@@ -122,6 +122,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 | 做法 | 結果 |
 |---|---|
 | URLhaus 抓 `recent.csv` | 只含近 30 天新增，漏掉仍在線上的舊網址，清單一週內從 9 萬掉到 2 萬（#32）→ 改用 `online.csv` |
+| URLhaus 沿用 60 秒逾時 | 下載要數分鐘，連續失敗 4 天（PR #49）→ 8 分鐘加重試 |
 | `target.push(...大陣列)` | 約 9 萬筆時 `RangeError`，部署失敗（PR #16）→ 用 `pushAll()` |
 | 只靠 GitHub schedule | 常延遲約 6 小時、偶爾被丟掉（PR #24）→ 改由 cron-job.org 觸發 |
 | 用瀏覽器預設快取讀資料檔 | 部署後新程式配到舊資料（PR #27）→ `loadJson` 用 `cache: 'no-cache'` |

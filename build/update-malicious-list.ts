@@ -19,8 +19,8 @@ import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
 const OUTPUT = new URL('../public/data/malicious-urls.json', import.meta.url);
 /** 首頁數據卡只讀這個小檔，不下載整份清單 */
 const STATS_OUTPUT = new URL('../public/data/stats.json', import.meta.url);
-/** URLhaus 的檔案大、下載速度不穩定，60 秒常抓不完：每次最多等 5 分鐘，失敗再試一次（workflow 上限 20 分鐘） */
-const URLHAUS_FETCH = { timeoutMs: 5 * 60_000, attempts: 2 };
+/** URLhaus 的檔案大、下載速度不穩定，曾花超過 4 分鐘：每次最多等 8 分鐘，失敗再試一次（deploy.yml 的 job 上限 30 分鐘要容得下兩次） */
+const URLHAUS_FETCH = { timeoutMs: 8 * 60_000, attempts: 2 };
 const OPENPHISH_URL = 'https://openphish.com/feed.txt';
 /** ThreatFox API（get_iocs 最多只能查近 7 天）；掉出的紀錄由 buildMaliciousList 保留 30 天 */
 const THREATFOX_API_URL = 'https://threatfox-api.abuse.ch/api/v1/';
