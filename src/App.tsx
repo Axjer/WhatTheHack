@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Route, Routes } from 'react-router';
 import Footer from './components/Footer';
 import NavBar from './components/NavBar';
+import ScrollToTop from './components/ScrollToTop';
 import AboutPage from './pages/AboutPage';
 import AnalyzePage from './pages/AnalyzePage';
 import HomePage from './pages/HomePage';
@@ -20,6 +21,7 @@ const pageElements: Record<PagePath, ReactNode> = {
 export default function App() {
   return (
     <div className="flex min-h-dvh flex-col">
+      <ScrollToTop />
       <NavBar />
       <main className="flex flex-1 flex-col">
         <Routes>

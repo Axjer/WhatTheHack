@@ -59,6 +59,29 @@ describe('導覽列', () => {
   });
 });
 
+describe('換頁時的捲動位置', () => {
+  it('點連結換頁 → 捲回頂端', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockClear();
+    renderAt('/intel');
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    await user.click(within(screen.getByRole('contentinfo')).getByRole('link', { name: '駭你好' }));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('連結帶段落錨點 → 不捲回頂端', async () => {
+    const user = userEvent.setup();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockClear();
+    Element.prototype.scrollIntoView = vi.fn();
+    renderAt('/intel');
+
+    await user.click(within(screen.getByRole('contentinfo')).getByRole('link', { name: '免責聲明' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+});
+
 describe('頁尾', () => {
   it.each(['/', '/intel', '/no-such-page'])('%s 最下方有頁尾，含 logo 連結、GitHub 連結與免責聲明', (path) => {
     renderAt(path);
