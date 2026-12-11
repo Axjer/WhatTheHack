@@ -2,7 +2,7 @@
 export type Oklch = { l: number; c: number; h: number };
 
 /** OKLCH → 線性 sRGB（超出色域的分量截到 0–1） */
-function toLinearSrgb({ l, c, h }: Oklch): [number, number, number] {
+function toLinearSrgb({ l, c, h }: Oklch): LinearSrgb {
   const a = c * Math.cos((h * Math.PI) / 180);
   const b = c * Math.sin((h * Math.PI) / 180);
   const lms = [
@@ -19,13 +19,29 @@ function toLinearSrgb({ l, c, h }: Oklch): [number, number, number] {
   ];
 }
 
-function relativeLuminance(color: Oklch): number {
-  const [r, g, b] = toLinearSrgb(color);
+/** 線性 sRGB 的三個分量（0–1）：半透明顏色疊出來的結果 */
+export type LinearSrgb = [r: number, g: number, b: number];
+export type Color = Oklch | LinearSrgb;
+
+const toLinear = (color: Color): LinearSrgb => (Array.isArray(color) ? color : toLinearSrgb(color));
+
+// sRGB 的 gamma 編碼與解碼：瀏覽器用編碼後的值混合半透明顏色
+const encode = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+
+/** 半透明的 top（不透明度 alpha，0–1）疊在 bottom 上，畫面上實際看到的顏色 */
+export function blend(top: Color, alpha: number, bottom: Color): LinearSrgb {
+  const under = toLinear(bottom);
+  return toLinear(top).map((x, i) => decode(alpha * encode(x) + (1 - alpha) * encode(under[i]))) as LinearSrgb;
+}
+
+function relativeLuminance(color: Color): number {
+  const [r, g, b] = toLinear(color);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 /** WCAG 2 對比度（1–21） */
-export function contrastRatio(a: Oklch, b: Oklch): number {
+export function contrastRatio(a: Color, b: Color): number {
   const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
   return (lighter + 0.05) / (darker + 0.05);
 }

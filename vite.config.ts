@@ -1,13 +1,13 @@
 /// <reference types="vitest/config" />
-import { copyFile, mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { staticEntryFiles } from './build/static-entries.ts';
-import { pages } from './src/routes.ts';
+import { staticEntries } from './build/static-entries.ts';
+import { notFoundPage, pages } from './src/routes.ts';
 
-/** build 完成後，把 index.html 複製成每個靜態入口檔 */
+/** build 完成後，用 index.html 產生每個靜態入口檔（各有自己的標題與描述） */
 function githubPagesEntries(): Plugin {
   let outDir = 'dist';
   return {
@@ -17,11 +17,11 @@ function githubPagesEntries(): Plugin {
       outDir = config.build.outDir;
     },
     async closeBundle() {
-      const index = join(outDir, 'index.html');
-      for (const file of staticEntryFiles(pages.map(({ path }) => path))) {
+      const template = await readFile(join(outDir, 'index.html'), 'utf8');
+      for (const { file, html } of staticEntries(template, pages, notFoundPage)) {
         const target = join(outDir, file);
         await mkdir(dirname(target), { recursive: true });
-        await copyFile(index, target);
+        await writeFile(target, html);
       }
     },
   };

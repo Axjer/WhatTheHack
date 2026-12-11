@@ -137,7 +137,7 @@ function HomeSection({
         ) : (
           // 看得到的區塊標題一律置中，與下方卡片留出一段距離
           <header className="mb-10 text-center md:mb-14">
-            <h2 id={titleId} className="text-3xl font-semibold md:text-4xl">
+            <h2 id={titleId} className="text-3xl font-semibold text-balance md:text-4xl">
               {title}
             </h2>
             {subtitle && <p className="mx-auto mt-4 max-w-2xl text-text-secondary">{subtitle}</p>}

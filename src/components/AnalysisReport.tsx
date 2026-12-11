@@ -13,7 +13,7 @@ const warningSignText: Record<WarningSign, (host: string) => ReactNode> = {
   'url-shortener': () => '這是短網址，看不出點開後真正會連到哪裡。',
   'at-sign': (host) => (
     <>
-      網址中有「@」，瀏覽器會忽略 @ 前面的文字，實際連到的是 <span className="font-mono break-all">{host}</span>。
+      網址中有「@」，瀏覽器會忽略 @ 前面的文字，實際連到的是 <span className="font-mono wrap-anywhere">{host}</span>。
     </>
   ),
 };
@@ -85,7 +85,15 @@ function daysAgo(iso: string, now: number): string {
 }
 
 function TimeAgo({ iso, now }: { iso: string | null; now: number }) {
-  if (!iso) return <span aria-label="無">—</span>;
+  if (!iso) {
+    // 一般的 span 不能用 aria-label 命名（不少螢幕閱讀器會忽略），改用隱藏文字
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">無</span>
+      </>
+    );
+  }
   return (
     <time dateTime={iso} title={new Date(iso).toLocaleString('zh-TW')}>
       {daysAgo(iso, now)}

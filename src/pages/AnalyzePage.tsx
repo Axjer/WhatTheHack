@@ -68,6 +68,7 @@ export default function AnalyzePage() {
             要查詢的網址
           </label>
           <div className="flex gap-3">
+            {/* focus 時不加外框，改成邊框變深；outline-hidden 在 Windows 高對比模式下仍會顯示外框 */}
             <input
               id={inputId}
               type="text"
@@ -81,7 +82,7 @@ export default function AnalyzePage() {
               onChange={(event) => setInput(event.target.value)}
               aria-invalid={notUrl}
               aria-describedby={notUrl ? `${errorId} ${hintId}` : hintId}
-              className="min-w-0 flex-1 rounded-lg border border-text-primary/20 bg-surface px-4 py-2.5 font-mono transition duration-200 placeholder:text-text-secondary hover:border-text-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-w-0 flex-1 rounded-lg border border-text-primary/20 bg-surface px-4 py-2.5 font-mono transition duration-200 placeholder:text-text-secondary hover:border-text-primary/40 outline-hidden focus-visible:border-text-primary"
             />
             <button
               type="submit"
