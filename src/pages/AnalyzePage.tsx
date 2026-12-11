@@ -94,6 +94,12 @@ export default function AnalyzePage() {
           <p id={hintId} className="mt-2 text-sm text-text-secondary">
             只支援網址（<span className="font-mono">http://</span> 或 <span className="font-mono">https://</span>）
           </p>
+          {/* 清單有好幾 MB：下載完之前不能查詢，說明原因 */}
+          {!list && !loadFailed && (
+            <p role="status" className="mt-1 text-sm text-text-secondary">
+              正在載入惡意網址清單，完成後即可查詢…
+            </p>
+          )}
           {listUpdatedAt && (
             <p className="mt-1 text-sm text-text-secondary">清單更新於：{formatTaipeiTime(listUpdatedAt)}</p>
           )}

@@ -26,15 +26,15 @@ jobs:
     # 外部來源或 Gemini 卡住時不要空跑到預設的 6 小時上限
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       # 抓取 URLhaus、OpenPhish 與 ThreatFox；任一來源失敗時沿用目前已部署的清單，不會中斷部署
       # URLHAUS_AUTH_KEY 是 abuse.ch 的 Auth-Key，URLhaus 與 ThreatFox 共用
       - run: npm run update-list
@@ -46,12 +46,12 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PREVIOUS_NEWS_URL: ${{ steps.pages.outputs.base_url }}/data/news.json
-      # 抓 CISA 已被利用漏洞清單，統計近 7 天每天的新增筆數；抓不到時第一天沿用已部署的統計，隔天改抓 GitHub 官方副本
+      # 抓 CISA 已被利用漏洞清單，整理近 30 天正被攻擊的產品；抓不到時第一天沿用已部署的統計，隔天改抓 GitHub 官方副本
       - run: npm run update-kev
         env:
           PREVIOUS_KEV_URL: ${{ steps.pages.outputs.base_url }}/data/kev.json
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -63,4 +63,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

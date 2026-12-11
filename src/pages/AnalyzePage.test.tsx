@@ -101,6 +101,20 @@ describe('惡意網址清單的更新時間', () => {
     expect(screen.getByText('URLhaus 已超過 48 小時沒有更新，判定結果可能不夠新。')).toBeInTheDocument();
   });
 
+  it('清單載入完之前 → 說明正在載入，且不能查詢；載入完後提示消失', async () => {
+    render(
+      <MemoryRouter>
+        <AnalyzePage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('正在載入惡意網址清單');
+    expect(screen.getByRole('button', { name: '查詢' })).toBeDisabled();
+
+    expect(await screen.findByText(/^清單更新於：/)).toBeInTheDocument();
+    expect(screen.queryByText(/正在載入/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查詢' })).toBeEnabled();
+  });
+
   it('清單載入失敗 → 說明原因，且不能查詢', async () => {
     loadFails = true;
     render(

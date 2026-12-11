@@ -10,7 +10,8 @@
  * 任何來源失敗都不會讓這個腳本失敗：失敗的來源沿用上一份清單，網站照常部署。
  */
 import { writeFile } from 'node:fs/promises';
-import { listSources, type MaliciousList } from '../src/analysis/analyzeUrl.ts';
+import { listSources } from '../src/analysis/analyzeUrl.ts';
+import { decodeMaliciousList, encodeMaliciousList } from '../src/data/maliciousListFile.ts';
 import type { StatsFile } from '../src/data/stats.ts';
 import { fetchText, readPrevious } from './fetch.ts';
 import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
@@ -18,6 +19,8 @@ import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
 const OUTPUT = new URL('../public/data/malicious-urls.json', import.meta.url);
 /** 首頁數據卡只讀這個小檔，不下載整份清單 */
 const STATS_OUTPUT = new URL('../public/data/stats.json', import.meta.url);
+/** URLhaus 的檔案大、下載速度不穩定，60 秒常抓不完：每次最多等 5 分鐘，失敗再試一次（workflow 上限 20 分鐘） */
+const URLHAUS_FETCH = { timeoutMs: 5 * 60_000, attempts: 2 };
 const OPENPHISH_URL = 'https://openphish.com/feed.txt';
 /** ThreatFox API（get_iocs 最多只能查近 7 天）；掉出的紀錄由 buildMaliciousList 保留 30 天 */
 const THREATFOX_API_URL = 'https://threatfox-api.abuse.ch/api/v1/';
@@ -37,7 +40,8 @@ function abuseChKey(label: string): string | null {
 function fetchUrlhaus(): Promise<string | null> {
   const key = abuseChKey('URLhaus');
   if (!key) return Promise.resolve(null);
-  return fetchText('URLhaus', `https://urlhaus-api.abuse.ch/v2/files/exports/${encodeURIComponent(key)}/online.csv`);
+  const url = `https://urlhaus-api.abuse.ch/v2/files/exports/${encodeURIComponent(key)}/online.csv`;
+  return fetchText('URLhaus', url, URLHAUS_FETCH);
 }
 
 /** ThreatFox 近 7 天的 IOC；金鑰放在 Auth-Key header（不印出） */
@@ -51,30 +55,24 @@ function fetchThreatFox(): Promise<string | null> {
   });
 }
 
-function isMaliciousList(value: unknown): value is MaliciousList {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as MaliciousList).sourceUpdatedAt === 'object' &&
-    (value as MaliciousList).sourceUpdatedAt !== null &&
-    Array.isArray((value as MaliciousList).entries)
-  );
-}
+/** 格式由 decodeMaliciousList 檢查（含改版前的舊格式） */
+const isJson = (_value: unknown): _value is unknown => true;
 
-const [urlhausCsv, openphishText, threatfoxJson, previous] = await Promise.all([
+const [urlhausCsv, openphishText, threatfoxJson, previousFile] = await Promise.all([
   fetchUrlhaus(),
   fetchText('OpenPhish', OPENPHISH_URL),
   fetchThreatFox(),
-  readPrevious('上一份清單', process.env.PREVIOUS_LIST_URL, OUTPUT, isMaliciousList),
+  readPrevious('上一份清單', process.env.PREVIOUS_LIST_URL, OUTPUT, isJson),
 ]);
 
+const previous = decodeMaliciousList(previousFile);
 const now = new Date();
 const list = buildMaliciousList({ urlhausCsv, openphishText, threatfoxJson, previous, now });
 
 if (!list) {
   console.warn('所有來源都失敗，也沒有上一份清單：保留現有檔案，不覆蓋');
 } else {
-  await writeFile(OUTPUT, `${JSON.stringify(list)}\n`);
+  await writeFile(OUTPUT, `${JSON.stringify(encodeMaliciousList(list))}\n`);
   const stats: StatsFile = { maliciousUrlCount: uniqueUrlCount(list) };
   await writeFile(STATS_OUTPUT, `${JSON.stringify(stats)}\n`);
   console.log(`惡意網址清單：共 ${list.entries.length} 筆紀錄（不重複的網址 ${stats.maliciousUrlCount} 個）`);
@@ -82,7 +80,11 @@ if (!list) {
     const count = list.entries.filter((entry) => entry.source === source).length;
     const updatedAt = list.sourceUpdatedAt[source];
     // 沒更新到的來源（抓不到、錯誤頁或資料殘缺）沿用上一份：標出來，方便在 Actions 的 log 裡看到
-    const note = updatedAt === now.toISOString() ? '' : '（這次沒有更新，沿用上一份）';
-    console.log(`- ${source}：${count} 筆，更新於 ${updatedAt ?? '（從未成功更新）'}${note}`);
+    const updated = updatedAt === now.toISOString();
+    const note = updated ? '' : '（這次沒有更新，沿用上一份）';
+    const line = `${source}：${count} 筆，更新於 ${updatedAt ?? '（從未成功更新）'}${note}`;
+    console.log(`- ${line}`);
+    // 部署照樣成功，只看結果不會發現：在 Actions 的執行頁面顯示警告
+    if (!updated && process.env.GITHUB_ACTIONS) console.log(`::warning title=惡意網址清單::${line}`);
   }
 }

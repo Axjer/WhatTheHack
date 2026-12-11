@@ -4,7 +4,7 @@
 >
 > **開工前必讀**：`CLAUDE.md`（產品規格與視覺規範，以它為準）、`GLOSSARY.md`（術語）。repo 沒有 `AGENTS.md`／`GEMINI.md`，你的工具可能不會自動載入 `CLAUDE.md`，請主動讀。
 >
-> **最急的事**：線上的 URLhaus 資料從 12/7 起就沒有更新成功，見 [3. TODO 第 1 項](#todo-1urlhaus-抓取逾時線上故障尚未開-issue)。
+> **最急的事**：確認 URLhaus 的修正部署後有效，見 [3. TODO 第 1 項](#todo-1確認-urlhaus-恢復更新)。
 
 ## 1. 專案目標與核心架構
 
@@ -53,7 +53,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 ## 2. 已完成功能
 
-以下全部已上線。**2026-12-11 驗證**：`npm test` 17 檔、322 個測試全過；`npm run build` 成功；線上四個頁面正常回應；最近一次部署成功。畫面外觀沒有自動測試，這次也沒有重新人工檢查。
+以下全部已上線。**2026-12-11 驗證**：`npm test` 19 檔、338 個測試全過；`npm run build` 成功；線上四個頁面正常回應；最近一次部署成功。畫面外觀沒有自動測試，這次也沒有重新人工檢查。
 
 | 功能 | 主要檔案 | 測試 |
 |---|---|---|
@@ -67,20 +67,18 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 | 子頁面靜態入口 | `vite.config.ts`、`build/static-entries.ts` | `build/static-entries.test.ts` |
 | 色彩對比度檢查 | `build/contrast.ts` | `build/contrast.test.ts`、`build/color-tokens.test.ts` |
 
-`build/update-*.ts` 與 `build/fetch.ts`（抓取與寫檔）沒有單元測試，靠每日部署的 log 驗證。
+`build/update-*.ts` （抓取與寫檔）沒有單元測試，靠每日部署的 log 驗證。
 
 ## 3. 目前進度與 TODO
 
-**做到哪一步**：規格中的功能都已完成並上線。最後合併的是 PR #47（加入 ThreatFox）。剩下一個線上故障、收尾與效能。
+**做到哪一步**：規格中的功能都已完成並上線。最後合併的是 PR #47（加入 ThreatFox）。剩下確認線上修正、收尾與效能量測。
 
-### TODO 1：URLhaus 抓取逾時（線上故障，尚未開 issue）
+### TODO 1：確認 URLhaus 恢復更新
 
-- **現象**：最後一次成功是台灣時間 12/7 11:24，之後連續 7 次部署都是 `URLhaus：抓取失敗（TimeoutError）`。部署仍顯示成功，不看 log 不會發現。
-- **影響**：URLhaus 占清單 92%（153,704／166,844 筆），停在 12/7：新的惡意網址比不到，已下線的仍判為已知惡意。網址分析頁正顯示「超過 48 小時沒有更新」。
-- **線索**：`build/fetch.ts` 的 `TIMEOUT_MS` 是 60 秒，所有來源共用、沒有重試。故障前成功的那幾次，整個 `update-list` 步驟花 5–54 秒，已接近上限。
-- **推測（未證實）**：`online.csv` 下載變慢，60 秒內抓不完。
-- **建議**：在 `RequestOptions` 加上可個別設定的逾時，URLhaus 放寬到數分鐘並重試一次，log 印出耗時。整個 job 上限 20 分鐘，目前約 2 分鐘，有餘裕。
-- **完成條件**：Actions log 的 URLhaus 那行不再出現「沿用上一份」。「筆數驟減」保護在資料過期 48 小時後會停用（現在就是），所以修好後要人工確認筆數合理（12/7 約 15 萬）。
+- **現象**：台灣時間 12/7 11:24 之後，每次部署都 `URLhaus：抓取失敗（TimeoutError）`，URLhaus（占清單 92%）停在 12/7。
+- **已修改**：`build/update-malicious-list.ts` 的 URLhaus 逾時由 60 秒放寬到 5 分鐘、失敗再試一次；任何來源沿用上一份時，Actions 執行頁面會顯示警告。
+- **尚未證實**：「下載太慢」是推測，本機沒有金鑰無法重現，要看部署後的 log。若仍逾時，log 會寫「N 秒、已下載 M MB」：0 MB 代表伺服器沒回應，有數字才是下載太慢。
+- **完成條件**：log 的 URLhaus 那行不再出現「沿用上一份」，而且筆數合理（12/7 約 15 萬）。「筆數驟減」保護在資料過期 48 小時後會停用，所以要人工確認。
 
 ### TODO 2：#10 無障礙與 SEO 收尾（`ready-for-agent`）
 
@@ -89,12 +87,10 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **對比度**：`build/color-tokens.test.ts` 沒涵蓋 `surface-hero` 底色與半透明文字（如 `text-surface-raised/80`）。
 - **人工檢查**：1440px 與 390px 看四個頁面、全站鍵盤操作。
 
-### TODO 3：#34 精簡惡意網址清單檔（`needs-triage`，動工前先請使用者決定格式）
+### TODO 3：#34 驗收清單檔精簡
 
-- **現況**：`malicious-urls.json` 已達 38.0 MB（gzip 傳輸 4.2 MB），比 issue 寫的 27.8 MB 更大。ThreatFox 12/3 才上線、保留 30 天，還會再增加。
-- **要改的檔案**：`build/malicious-list.ts`、`build/update-malicious-list.ts`、`src/data/loadMaliciousList.ts`，以及 `src/analysis/analyzeUrl.ts` 的型別。
-- **注意**：新格式第一次部署時，`PREVIOUS_LIST_URL` 讀到的是舊格式，兩種都要能讀。
-- **可一併處理**：`AnalyzePage.tsx` 在清單載完前會停用「查詢」鈕，但沒有任何載入提示。
+- **已修改**：新格式見 `src/data/maliciousListFile.ts`（也讀得懂舊格式）。以 12/11 線上資料實測：38.0 → 20.5 MB，gzip 約 4.1 → 2.9 MB。清單載完前，網址分析頁會顯示載入提示。
+- **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間（#34 的完成條件之一）。桌機上，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是接下來最值得優化的地方。
 
 ### 其他
 
@@ -107,21 +103,17 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 | 問題 | 說明 |
 |---|---|
-| URLhaus 抓取逾時 | 見 TODO 1 |
-| 清單檔過大 | 見 TODO 3 |
-| 換頁不會捲回頂端（讀程式碼推測，未實測） | 沒有捲動還原，只有 `AboutPage.tsx` 處理錨點；從頁尾 logo 回首頁時可能停在頁面中間 |
+| URLhaus 抓取逾時 | 已修改，待部署後確認，見 TODO 1 |
 | cron-job.org 的 token 會到期 | 到期日沒有記在 repo，請問使用者。到期後收到 HTTP 401，只剩 GitHub schedule；處理方式見 `docs/daily-update.md` |
-| GitHub Actions 的 Node 20 淘汰警告 | `deploy.yml` 的 actions 目前被強制以 Node 24 執行，尚不影響部署 |
-| `deploy.yml` 的 KEV 註解過時 | 寫「近 7 天每天的新增筆數」，實際是近 30 天的產品清單 |
 
 ### 環境限制與陷阱
 
-- **不要提交跑出來的資料**：`npm run update-*` 會覆寫有版控的 `public/data/*.json`（清單可達 38 MB）。測完執行 `git restore public/data`。
+- **不要提交跑出來的資料**：`npm run update-*` 會覆寫有版控的 `public/data/*.json`（清單可達 20 MB）。測完執行 `git restore public/data`。
 - **`.env` 沒有被 gitignore**，而 repo 是公開的。本機金鑰只能放 `.env.local`（符合 `*.local`）。
 - **URLhaus 的網址含 Auth-Key**：不要把完整網址印進 log、issue 或 PR。
 - **本機看到「超過 48 小時沒有更新」、情資頁沒有內容是正常的**：佔位資料就是這樣。
 - **Tailwind 預設色盤已清空**（`--color-*: initial`）：`bg-white`、`text-gray-500` 等不會生效也不報錯，只能用 `src/index.css` 的 token。
-- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
+- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`、`maliciousListFile.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
 - **網站在子路徑 `/WhatTheHack/`**：資料檔路徑用 `import.meta.env.BASE_URL`，不要寫死 `/`。
 - **ThreatFox API** 最多只給近 7 天，所以掉出後自行保留 30 天。
 
