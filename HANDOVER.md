@@ -1,6 +1,6 @@
 # 駭你好：專案交接文件
 
-> **快照時間**：2026-12-11，PR #49 上線之後。#10 已實作於分支 `issue-10-a11y-seo`，待合併。
+> **快照時間**：2026-12-11，PR #51 上線之後。沒有做到一半的工作。
 >
 > **開工前必讀**：`CLAUDE.md`（產品規格與視覺規範，以它為準）、`GLOSSARY.md`（術語）。repo 沒有 `AGENTS.md`／`GEMINI.md`，你的工具可能不會自動載入 `CLAUDE.md`，請主動讀。
 >
@@ -53,7 +53,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 ## 2. 已完成功能
 
-以下全部已上線。**2026-12-11 驗證**：`npm test` 19 檔、338 個測試全過；`npm run build` 成功；線上四個頁面正常回應；最近一次部署成功。畫面外觀沒有自動測試，這次也沒有重新人工檢查。
+以下全部已上線。**2026-12-11 驗證**：`npm test` 19 檔、382 個測試全過；`npm run build` 成功；線上四個頁面正常回應；最近一次部署成功。畫面外觀沒有自動測試，PR #51 曾用 Chrome 在 1440px 與 390px 檢查四個頁面與鍵盤操作。
 
 | 功能 | 主要檔案 | 測試 |
 |---|---|---|
@@ -64,14 +64,14 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 | 首頁 | `src/pages/HomePage.tsx`、`HeroCarousel.tsx`、`formatApproxCount.ts` | `src/pages/HomePage.test.tsx`、`formatApproxCount.test.ts`、`build/reveal-animation.test.ts` |
 | 來源與說明頁 | `src/pages/AboutPage.tsx` | `src/pages/AboutPage.test.tsx` |
 | 導覽列、頁尾、404 | `src/App.tsx`、`src/components/NavBar.tsx`、`Footer.tsx`、`src/pages/NotFoundPage.tsx` | `src/App.test.tsx`、`build/page-background.test.ts` |
-| 子頁面靜態入口 | `vite.config.ts`、`build/static-entries.ts` | `build/static-entries.test.ts` |
+| 各頁的靜態 HTML 與標題、描述（SEO） | `src/routes.ts`（文案）、`vite.config.ts`、`build/static-entries.ts`、`src/components/DocumentMeta.tsx` | `build/static-entries.test.ts`、`src/App.test.tsx` |
 | 色彩對比度檢查 | `build/contrast.ts` | `build/contrast.test.ts`、`build/color-tokens.test.ts` |
 
 `build/update-*.ts` （抓取與寫檔）沒有單元測試，靠每日部署的 log 驗證。
 
 ## 3. 目前進度與 TODO
 
-**做到哪一步**：規格中的功能都已完成並上線。最近完成的是 PR #49（修正 URLhaus 逾時、精簡清單檔、換頁捲回頂端）。剩下效能與收尾。
+**做到哪一步**：規格中的功能都已完成並上線。最近完成的是 PR #51（#10：各頁標題與描述、無障礙收尾）。剩下清單載入效能（#34）。
 
 ### TODO 1：#34 繼續改善惡意網址清單的載入（先請使用者決定做法）
 
@@ -79,21 +79,21 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **現況**：URLhaus 恢復後筆數增為 222,929 筆，檔案 27.0 MB（gzip 傳輸 3.8 MB），仍偏大。
 - **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間。桌機上約 17 萬筆時，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是可優化的地方。
 
-### TODO 2：#10 無障礙與 SEO 收尾（已實作於分支 `issue-10-a11y-seo`，待合併）
+### TODO 2：輪播指示線要不要加深（請使用者決定）
 
-- 各頁的 title／description 在 `src/routes.ts`，建置時由 `build/static-entries.ts` 寫進各頁 HTML，站內換頁由 `src/components/DocumentMeta.tsx` 同步。
-- 對比度測試已涵蓋 `surface-hero` 底色與半透明文字；四個頁面已用 Chrome（axe-core）在 1440px 與 390px 檢查，並走過全站鍵盤操作。
+- 沒輪到的那條指示線（`src/pages/HeroCarousel.tsx`）對比約 1.35:1，低於 WCAG AA 對非文字元件的 3:1；手機上看得到的換張控制只有它。
+- `CLAUDE.md` 的規格是「其他是淡色」，所以 #10 沒有改。要改時規格一起更新。
 
 ### TODO 3：留意 URLhaus 下載時間
 
-- **背景**：12/7–12/11 因 60 秒逾時而停止更新。原因是下載太慢：12/11 恢復時，整個 `update-list` 步驟花了約 4 分 35 秒。
+- **背景**：12/7–12/11 因 60 秒逾時而停止更新。原因是下載太慢：12/11 恢復時，整個 `update-list` 步驟花了約 4 分 35 秒（同日 PR #51 部署時約 4 分 48 秒）。
 - **目前設定**：每次最多 8 分鐘、失敗再試一次（`build/update-malicious-list.ts`）；`deploy.yml` 的 job 上限 30 分鐘，要容得下兩次，調整時兩邊一起改。
 - **怎麼看**：任何來源沒更新到，Actions 執行頁面會顯示警告（部署仍算成功）；log 的「N 秒、已下載 M MB」可分辨是下載太慢（有數字）還是伺服器沒回應（0 MB）。Node 的 `fetch` 另有「5 分鐘內沒收到回應標頭就中斷」的內建限制，屬於後者時加長逾時沒有用。
 
 ### 其他
 
-- **可關閉的 issue**（內容已完成，關閉前先問使用者）：#2、#3、#11、#46。#34 還沒完成，不要關。
-- **#1（總規格）部分過時**：例如仍寫 Claude Haiku、KEV 橫幅、燈號圖示。與 `CLAUDE.md` 不同時以 `CLAUDE.md` 為準；等 #10 完成再關。
+- **開啟中的 issue 只剩 #34 與 #1**。#34 還沒完成，不要關。
+- **#1（總規格）部分過時**：例如仍寫 Claude Haiku、KEV 橫幅、燈號圖示。與 `CLAUDE.md` 不同時以 `CLAUDE.md` 為準；#10 已完成，關閉前先問使用者。
 
 ## 4. 已知問題與踩坑紀錄
 
@@ -126,6 +126,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 | 用瀏覽器預設快取讀資料檔 | 部署後新程式配到舊資料（PR #27）→ `loadJson` 用 `cache: 'no-cache'` |
 | 輪播以一般 hover 判斷暫停 | 手機點擊後會一直停住 → 只認 `pointerType === 'mouse'` |
 | 共用平台以網域比對 | GitLab 等整個服務被判成惡意（#46）→ 見 `sharedPlatforms.ts` |
+| 網址輸入框邊框加深到 3:1、focus 用藍色外框 | 使用者覺得不好看（PR #51）→ 平常維持淡邊框，focus 時邊框變深 |
 | 加入 165 涉詐網站資料 | 政府主機可能擋 GitHub Actions，決定不加（#46） |
 | Punycode、仿冒品牌警訊 | 已從五項縮減為三項（#5） |
 | KEV 橫幅、趨勢圖；燈號 emoji | 都已移除（PR #25、#30） |
