@@ -70,7 +70,7 @@ Issue 記錄在 GitHub 的 Axjer/WhatTheHack 儲存庫（使用 `gh` CLI 操作�
   - Default：輕微陰影。例外：深藍（`--color-primary`、`--color-navy`）底上的元件與文字連結不加陰影（陰影看不出來或不合理）。
   - Hover：使用明確定義的 hover 色（如 `--color-primary-hover`），0.2s 過渡。
   - Active：`scale-95`。
-  - Focus：2px 實線外框，`outline-offset-2`。
+  - Focus：2px 實線外框，`outline-offset-2`。例外：網址輸入框不加外框，改成邊框變深（`--color-text-primary`）。
   - Disabled：透明度 50%，`cursor-not-allowed`。
 - 動畫只用原生 CSS transition / keyframes，不引入動畫套件。
 
