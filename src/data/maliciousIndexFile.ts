@@ -2,16 +2,16 @@
 import {
   listSources,
   threats,
-  urlLookupKeys,
+  urlIndexKeys,
   type IndexedMaliciousList,
   type ListSource,
   type MaliciousHit,
   type MaliciousIndex,
   type MaliciousList,
   type Threat,
+  type UrlIndexKeys,
 } from '../analysis/analyzeUrl.ts';
-import { perUserSubdomainPlatforms, sharedPlatforms } from '../analysis/sharedPlatforms.ts';
-import { urlShorteners } from '../analysis/urlShorteners.ts';
+import { sha256Hash64 } from './sha256.ts';
 
 /**
  * 瀏覽器專用的二進位雜湊索引檔（malicious-index.bin，#34）：
@@ -24,7 +24,7 @@ import { urlShorteners } from '../analysis/urlShorteners.ts';
  * - 4 bytes：magic `"WTH1"`
  * - 4 bytes：uint32 LE，標頭 JSON 的位元組長度
  * - N bytes：UTF-8 JSON 標頭（sourceUpdatedAt、sources、threats、baseMinute、counts）
- * - 三張表依序排列（url、domain、bareHost），每張表含：
+ * - 三張表依序排列（url、domain、perUserSubdomain），每張表含：
  *   1. 排序後的 64-bit 雜湊差值（unsigned LEB128 varint）
  *   2. 時間欄：每筆為 varint(firstMinute - baseMinute) ＋ zigzag-varint(lastMinute - firstMinute)
  *   3. metadata：每筆 1 byte，`(sourceIdx << 2) | threatIdx`
@@ -64,8 +64,8 @@ type DecodedTable = {
 export function encodeMaliciousIndex(list: MaliciousList): Uint8Array {
   const urlRows = aggregateRows(list.entries, 'url');
   const domainRows = aggregateRows(list.entries, 'domain');
-  const bareRows = aggregateRows(list.entries, 'bare');
-  const allTables = [urlRows, domainRows, bareRows] as const;
+  const perUserSubdomainRows = aggregateRows(list.entries, 'perUserSubdomain');
+  const allTables = [urlRows, domainRows, perUserSubdomainRows] as const;
 
   let baseMinute = Infinity;
   for (const table of allTables) {
@@ -81,7 +81,7 @@ export function encodeMaliciousIndex(list: MaliciousList): Uint8Array {
     sources: [...listSources],
     threats: [...threats],
     baseMinute,
-    counts: [urlRows.length, domainRows.length, bareRows.length],
+    counts: [urlRows.length, domainRows.length, perUserSubdomainRows.length],
   };
   const headerBytes = textEncoder.encode(JSON.stringify(header));
   const prefix = new Uint8Array(8);
@@ -125,55 +125,38 @@ export function decodeMaliciousIndex(bytes: Uint8Array): IndexedMaliciousList | 
   const headerLen = view.getUint32(4, true);
   if (8 + headerLen > bytes.length) return null;
 
-  let parsedHeader: unknown;
+  let header: unknown;
   try {
-    parsedHeader = JSON.parse(textDecoder.decode(bytes.subarray(8, 8 + headerLen)));
+    header = JSON.parse(textDecoder.decode(bytes.subarray(8, 8 + headerLen)));
   } catch {
     return null;
   }
-  if (!isValidHeader(parsedHeader)) return null;
+  if (!isValidHeader(header)) return null;
 
   const reader = { pos: 8 + headerLen };
   const tables: DecodedTable[] = [];
-  for (const count of parsedHeader.counts) {
-    const table = readTable(bytes, reader, count, parsedHeader.sources.length, parsedHeader.threats.length);
+  for (const count of header.counts) {
+    const table = readTable(bytes, reader, count, header.sources.length, header.threats.length);
     if (!table) return null;
     tables.push(table);
   }
   if (reader.pos !== bytes.length) return null;
 
-  const [urlTable, domainTable, bareTable] = tables;
-  const { baseMinute, sources, threats: threatList } = parsedHeader;
-  const lookup = (table: DecodedTable, key: string): readonly MaliciousHit[] =>
-    lookupInTable(table, key, baseMinute, sources, threatList);
-
+  const [urlTable, domainTable, perUserSubdomainTable] = tables;
   const index: MaliciousIndex = {
-    byUrl: (matchKey) => lookup(urlTable, matchKey),
-    byDomain: (hostname) => lookup(domainTable, hostname),
-    byBareHost: (hostname) => lookup(bareTable, hostname),
+    byUrl: (matchKey) => lookupInTable(urlTable, matchKey, header),
+    byDomain: (hostname) => lookupInTable(domainTable, hostname, header),
+    byPerUserSubdomain: (hostname) => lookupInTable(perUserSubdomainTable, hostname, header),
   };
 
-  return { sourceUpdatedAt: parsedHeader.sourceUpdatedAt, index };
+  return { sourceUpdatedAt: header.sourceUpdatedAt, index };
 }
 
-function aggregateRows(entries: readonly MaliciousList['entries'][number][], mode: 'url' | 'domain' | 'bare'): EncodedRow[] {
+function aggregateRows(entries: readonly MaliciousList['entries'][number][], tableKey: keyof UrlIndexKeys): EncodedRow[] {
   const byKey = new Map<string, { key: string; sourceIdx: number; threatIdx: number; first: number; last: number }>();
   for (const entry of entries) {
-    const keys = urlLookupKeys(entry.url);
-    if (!keys) continue;
-    const { matchKey, hostname } = keys;
-
-    let key: string;
-    if (mode === 'url') {
-      key = matchKey;
-    } else if (mode === 'domain') {
-      if (isUnder(hostname, urlShorteners) || isUnder(hostname, sharedPlatforms)) continue;
-      key = hostname;
-    } else {
-      if (matchKey !== hostname) continue;
-      if (!perUserSubdomainPlatforms.some((platform) => hostname.endsWith(`.${platform}`))) continue;
-      key = hostname;
-    }
+    const key = urlIndexKeys(entry.url)?.[tableKey];
+    if (!key) continue;
 
     const sourceIdx = listSources.indexOf(entry.source);
     const threatIdx = threats.indexOf(entry.threat);
@@ -274,13 +257,7 @@ function readTable(
   return { hi, lo, firstOffset, lastOffset, meta };
 }
 
-function lookupInTable(
-  table: DecodedTable,
-  key: string,
-  baseMinute: number,
-  sources: readonly ListSource[],
-  threatList: readonly Threat[],
-): MaliciousHit[] {
+function lookupInTable(table: DecodedTable, key: string, header: IndexHeader): MaliciousHit[] {
   const { hi, lo, firstOffset, lastOffset, meta } = table;
   const count = hi.length;
   if (count === 0) return [];
@@ -300,10 +277,10 @@ function lookupInTable(
   const hits: MaliciousHit[] = [];
   for (let i = low; i < count && hi[i] === targetHi && lo[i] === targetLo; i++) {
     hits.push({
-      source: sources[meta[i] >>> 2],
-      threat: threatList[meta[i] & 0x03],
-      firstSeen: new Date((baseMinute + firstOffset[i]) * MINUTE_MS).toISOString(),
-      lastSeen: new Date((baseMinute + lastOffset[i]) * MINUTE_MS).toISOString(),
+      source: header.sources[meta[i] >>> 2],
+      threat: header.threats[meta[i] & 0x03],
+      firstSeen: new Date((header.baseMinute + firstOffset[i]) * MINUTE_MS).toISOString(),
+      lastSeen: new Date((header.baseMinute + lastOffset[i]) * MINUTE_MS).toISOString(),
     });
   }
   return hits;
@@ -321,10 +298,6 @@ function isValidHeader(value: unknown): value is IndexHeader {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-function isUnder(hostname: string, domains: readonly string[]): boolean {
-  return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
 function writeVarint64(out: number[], hi: number, lo: number): void {
@@ -375,86 +348,4 @@ function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
     offset += chunk.length;
   }
   return output;
-}
-
-// 標準 SHA-256 同步實作（FIPS 180-4），取前 64 bits：
-// - 用密碼學雜湊避免蓄意碰撞（相較 FNV/Murmur 不會被構造碰撞來誤判正常網站）
-// - 同步執行讓 analyzeUrl 保持純同步函式，不需改動呼叫端為 async，且 Node 與瀏覽器共用同一份程式碼
-const SHA256_K = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]);
-const sha256Words = new Uint32Array(64);
-
-/** 計算 UTF-8 字串的 SHA-256 前 64 bits，回傳大端序的 `[hi, lo]`（兩個 uint32） */
-export function sha256Hash64(text: string): [number, number] {
-  const bytes = textEncoder.encode(text);
-  const bitLen = bytes.length * 8;
-  const totalLen = ((bytes.length + 9 + 63) >> 6) << 6;
-  const buf = new Uint8Array(totalLen);
-  buf.set(bytes);
-  buf[bytes.length] = 0x80;
-  const view = new DataView(buf.buffer);
-  view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
-  view.setUint32(totalLen - 4, bitLen >>> 0, false);
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-
-  for (let offset = 0; offset < totalLen; offset += 64) {
-    for (let i = 0; i < 16; i++) sha256Words[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const w15 = sha256Words[i - 15];
-      const w2 = sha256Words[i - 2];
-      const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
-      const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
-      sha256Words[i] = (sha256Words[i - 16] + s0 + sha256Words[i - 7] + s1) >>> 0;
-    }
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-    for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const t1 = (h + S1 + ch + SHA256_K[i] + sha256Words[i]) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-      h = g;
-      g = f;
-      f = e;
-      e = (d + t1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (t1 + t2) >>> 0;
-    }
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
-  }
-
-  return [h0, h1];
 }

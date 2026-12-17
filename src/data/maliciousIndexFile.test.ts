@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { MaliciousList } from '../analysis/analyzeUrl';
-import { decodeMaliciousIndex, encodeMaliciousIndex, sha256Hash64 } from './maliciousIndexFile';
+import { decodeMaliciousIndex, encodeMaliciousIndex } from './maliciousIndexFile';
 
 const updatedAt: MaliciousList['sourceUpdatedAt'] = {
   URLhaus: '2026-12-10T22:01:58.666Z',
@@ -36,7 +36,7 @@ describe('惡意網址清單的二進位雜湊索引格式', () => {
         lastSeen: '2026-11-19T10:23:00.000Z',
       },
     ]);
-    expect(decoded!.index.byUrl('clean.example/login')).toEqual([]);
+    expect(decoded!.index.byUrl('notevil.example/login')).toEqual([]);
   });
 
   it('同一個網址被多個來源收錄，或 http／https 都有紀錄時，完整保留各來源並彙整最早與最晚時間', () => {
@@ -165,10 +165,10 @@ describe('惡意網址清單的二進位雜湊索引格式', () => {
       ],
     })!;
 
-    expect(decoded.index.byBareHost('scam-shop.pages.dev')).toHaveLength(1);
-    expect(decoded.index.byBareHost('other-shop.pages.dev')).toEqual([]);
-    expect(decoded.index.byBareHost('pages.dev')).toEqual([]);
-    expect(decoded.index.byBareHost('drive.google.com')).toEqual([]);
+    expect(decoded.index.byPerUserSubdomain('scam-shop.pages.dev')).toHaveLength(1);
+    expect(decoded.index.byPerUserSubdomain('other-shop.pages.dev')).toEqual([]);
+    expect(decoded.index.byPerUserSubdomain('pages.dev')).toEqual([]);
+    expect(decoded.index.byPerUserSubdomain('drive.google.com')).toEqual([]);
   });
 
   it('空清單也能正常編碼與解碼', () => {
@@ -177,7 +177,7 @@ describe('惡意網址清單的二進位雜湊索引格式', () => {
     expect(decoded!.sourceUpdatedAt).toEqual(updatedAt);
     expect(decoded!.index.byUrl('evil.example')).toEqual([]);
     expect(decoded!.index.byDomain('evil.example')).toEqual([]);
-    expect(decoded!.index.byBareHost('a.pages.dev')).toEqual([]);
+    expect(decoded!.index.byPerUserSubdomain('a.pages.dev')).toEqual([]);
   });
 
   it('最後發現早於首次發現（外部來源時鐘異常）也能無損還原', () => {
@@ -202,16 +202,6 @@ describe('惡意網址清單的二進位雜湊索引格式', () => {
         lastSeen: '2026-11-18T08:00:00.000Z',
       },
     ]);
-  });
-
-  it('SHA-256 前 64 bits 符合 NIST 標準測試向量', () => {
-    // 來源：NIST FIPS 180-4 / CSRC SHA-256 test vectors
-    // "" -> e3b0c442 98fc1c14 ...
-    expect(sha256Hash64('')).toEqual([0xe3b0c442, 0x98fc1c14]);
-    // "abc" -> ba7816bf 8f01cfea ...
-    expect(sha256Hash64('abc')).toEqual([0xba7816bf, 0x8f01cfea]);
-    // 超過單一 64-byte block 的輸入（56 bytes）-> 248d6a61 d20638b8 ...
-    expect(sha256Hash64('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')).toEqual([0x248d6a61, 0xd20638b8]);
   });
 
   it('損毀、版本不符或被截斷的二進位資料一律回傳 null', () => {

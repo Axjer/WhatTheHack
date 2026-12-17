@@ -460,7 +460,7 @@ describe('二進位雜湊索引比對（MaliciousIndex）', () => {
     ['短網址完整網址命中', 'https://bit.ly/evil123'],
     ['短網址其他路徑只標可疑', 'https://bit.ly/other'],
     ['IP 網址命中同時列出警訊', 'http://192.168.0.1/admin'],
-    ['查無紀錄', 'https://safe.example/page'],
+    ['查無紀錄', 'https://example.org/page'],
   ])('%s（%s）：與原始陣列比對結果完全一致', (_, input) => {
     expect(analyzeUrl(input, decoded.index)).toEqual(analyzeUrl(input, entries));
   });

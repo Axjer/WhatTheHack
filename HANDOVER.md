@@ -133,7 +133,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **URLhaus 的網址含 Auth-Key**：不要把完整網址印進 log、issue 或 PR。
 - **本機看到「超過 48 小時沒有更新」、情資頁沒有內容是正常的**：佔位資料就是這樣。
 - **Tailwind 預設色盤已清空**（`--color-*: initial`）：`bg-white`、`text-gray-500` 等不會生效也不報錯，只能用 `src/index.css` 的 token。
-- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`、`maliciousListFile.ts`、`maliciousIndexFile.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
+- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`、`maliciousListFile.ts`、`maliciousIndexFile.ts`、`sha256.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
 - **網站在子路徑 `/WhatTheHack/`**：資料檔路徑用 `import.meta.env.BASE_URL`，不要寫死 `/`。
 - **ThreatFox API** 最多只給近 7 天，所以掉出後自行保留 30 天。
 

@@ -33,7 +33,14 @@ export type MaliciousHit = Omit<MaliciousEntry, 'url'>;
 export type MaliciousIndex = {
   byUrl(matchKey: string): readonly MaliciousHit[];
   byDomain(hostname: string): readonly MaliciousHit[];
-  byBareHost(hostname: string): readonly MaliciousHit[];
+  byPerUserSubdomain(hostname: string): readonly MaliciousHit[];
+};
+
+/** 單一網址在建立比對索引時要寫入的三種鍵（完整網址、非共用網域、單人子網域） */
+export type UrlIndexKeys = {
+  url: string;
+  domain: string | null;
+  perUserSubdomain: string | null;
 };
 
 /** 載入到瀏覽器的惡意網址清單（含各來源更新時間與比對索引） */
@@ -135,12 +142,23 @@ export function urlMatchKey(input: string): string | null {
 }
 
 /**
- * 取得單一網址的比對鍵與主機名稱（不含 scheme 與網域前的 `user@`）。
- * 供二進位索引編碼與網址分析共用同一套解析規則，避免兩邊正規化不一致。
+ * 取得單一網址在比對索引中對應的三種鍵（完整網址、非共用平台網域、單人子網域）。
+ * 供陣列索引與二進位雜湊索引共用同一套分類規則，避免編碼與查詢邏輯漂移。
  */
-export function urlLookupKeys(input: string): { matchKey: string; hostname: string } | null {
+export function urlIndexKeys(input: string): UrlIndexKeys | null {
   const url = parseSingleUrl(input);
-  return url ? { matchKey: url.matchKey, hostname: url.hostname } : null;
+  if (!url) return null;
+  const shortener = isUnder(url.hostname, urlShorteners);
+  const sharedPlatform = isUnder(url.hostname, sharedPlatforms);
+  const domain = !shortener && !sharedPlatform ? url.hostname : null;
+  const perUserSubdomain =
+    !shortener &&
+    sharedPlatform &&
+    url.matchKey === url.hostname &&
+    perUserSubdomainPlatforms.some((platform) => url.hostname.endsWith(`.${platform}`))
+      ? url.hostname
+      : null;
+  return { url: url.matchKey, domain, perUserSubdomain };
 }
 
 /**
@@ -158,7 +176,7 @@ function domainHitsOf(
   if (shortener) return [];
   if (!sharedPlatform) return index.byDomain(hostname);
   const perUserSubdomain = perUserSubdomainPlatforms.some((platform) => hostname.endsWith(`.${platform}`));
-  return perUserSubdomain ? index.byBareHost(hostname) : [];
+  return perUserSubdomain ? index.byPerUserSubdomain(hostname) : [];
 }
 
 function warningSignsOf(url: ParsedUrl, shortener: boolean): WarningSign[] {
@@ -278,18 +296,18 @@ function indexOf(list: readonly MaliciousEntry[]): MaliciousIndex {
   if (!index) {
     const byUrl = new Map<string, MaliciousEntry[]>();
     const byDomain = new Map<string, MaliciousEntry[]>();
-    const byBareHost = new Map<string, MaliciousEntry[]>();
+    const byPerUserSubdomain = new Map<string, MaliciousEntry[]>();
     for (const entry of list) {
-      const url = parseSingleUrl(entry.url);
-      if (!url) continue;
-      push(byUrl, url.matchKey, entry);
-      push(byDomain, url.hostname, entry);
-      if (url.matchKey === url.hostname) push(byBareHost, url.hostname, entry);
+      const keys = urlIndexKeys(entry.url);
+      if (!keys) continue;
+      push(byUrl, keys.url, entry);
+      if (keys.domain) push(byDomain, keys.domain, entry);
+      if (keys.perUserSubdomain) push(byPerUserSubdomain, keys.perUserSubdomain, entry);
     }
     index = {
       byUrl: (matchKey) => byUrl.get(matchKey) ?? [],
       byDomain: (hostname) => byDomain.get(hostname) ?? [],
-      byBareHost: (hostname) => byBareHost.get(hostname) ?? [],
+      byPerUserSubdomain: (hostname) => byPerUserSubdomain.get(hostname) ?? [],
     };
     indexCache.set(list, index);
   }
