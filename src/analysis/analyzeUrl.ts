@@ -26,6 +26,29 @@ export type MaliciousList = {
   entries: MaliciousEntry[];
 };
 
+/** 比對命中後的紀錄資訊（不含網址本身，供二進位雜湊索引使用） */
+export type MaliciousHit = Omit<MaliciousEntry, 'url'>;
+
+/** 惡意網址清單的比對索引介面：可由原始陣列建立，或從二進位雜湊索引檔直接解碼 */
+export type MaliciousIndex = {
+  byUrl(matchKey: string): readonly MaliciousHit[];
+  byDomain(hostname: string): readonly MaliciousHit[];
+  byPerUserSubdomain(hostname: string): readonly MaliciousHit[];
+};
+
+/** 單一網址在建立比對索引時要寫入的三種鍵（完整網址、非共用網域、單人子網域） */
+export type UrlIndexKeys = {
+  url: string;
+  domain: string | null;
+  perUserSubdomain: string | null;
+};
+
+/** 載入到瀏覽器的惡意網址清單（含各來源更新時間與比對索引） */
+export type IndexedMaliciousList = {
+  sourceUpdatedAt: MaliciousList['sourceUpdatedAt'];
+  index: MaliciousIndex;
+};
+
 /** 判定結果（見 GLOSSARY.md） */
 export type Verdict = 'known-malicious' | 'suspicious' | 'no-record';
 
@@ -69,14 +92,17 @@ export type AnalysisResult = { status: 'not-url' } | UrlAnalysis;
  * 判定順序：惡意網址清單 → 警訊 → 查無紀錄。
  * 純函式，全部在瀏覽器內完成，不發出任何網路請求。
  */
-export function analyzeUrl(input: string, maliciousList: readonly MaliciousEntry[]): AnalysisResult {
+export function analyzeUrl(
+  input: string,
+  maliciousList: readonly MaliciousEntry[] | MaliciousIndex,
+): AnalysisResult {
   const url = parseSingleUrl(input);
   if (!url) return { status: 'not-url' };
 
   const sharedPlatform = isUnder(url.hostname, sharedPlatforms);
   const shortener = isUnder(url.hostname, urlShorteners);
-  const index = indexOf(maliciousList);
-  const urlHits = index.byUrl.get(url.matchKey) ?? [];
+  const index = Array.isArray(maliciousList) ? indexOf(maliciousList) : (maliciousList as MaliciousIndex);
+  const urlHits = index.byUrl(url.matchKey);
   const domainHits = domainHitsOf(url.hostname, index, { sharedPlatform, shortener });
   const match: ListMatch = urlHits.length ? 'full-url' : domainHits.length ? 'domain' : null;
   const hits = urlHits.length ? urlHits : domainHits;
@@ -116,6 +142,26 @@ export function urlMatchKey(input: string): string | null {
 }
 
 /**
+ * 取得單一網址在比對索引中對應的三種鍵（完整網址、非共用平台網域、單人子網域）。
+ * 供陣列索引與二進位雜湊索引共用同一套分類規則，避免編碼與查詢邏輯漂移。
+ */
+export function urlIndexKeys(input: string): UrlIndexKeys | null {
+  const url = parseSingleUrl(input);
+  if (!url) return null;
+  const shortener = isUnder(url.hostname, urlShorteners);
+  const sharedPlatform = isUnder(url.hostname, sharedPlatforms);
+  const domain = !shortener && !sharedPlatform ? url.hostname : null;
+  const perUserSubdomain =
+    !shortener &&
+    sharedPlatform &&
+    url.matchKey === url.hostname &&
+    perUserSubdomainPlatforms.some((platform) => url.hostname.endsWith(`.${platform}`))
+      ? url.hostname
+      : null;
+  return { url: url.matchKey, domain, perUserSubdomain };
+}
+
+/**
  * 以網域相符的紀錄。
  * - 短網址：任何人都能建立網址，只比對完整網址。
  * - 共用平台：只比對完整網址；例外是子網域一人一個的平台（perUserSubdomainPlatforms），
@@ -124,13 +170,13 @@ export function urlMatchKey(input: string): string | null {
  */
 function domainHitsOf(
   hostname: string,
-  index: ListIndex,
+  index: MaliciousIndex,
   { sharedPlatform, shortener }: { sharedPlatform: boolean; shortener: boolean },
-): MaliciousEntry[] {
+): readonly MaliciousHit[] {
   if (shortener) return [];
-  if (!sharedPlatform) return index.byDomain.get(hostname) ?? [];
+  if (!sharedPlatform) return index.byDomain(hostname);
   const perUserSubdomain = perUserSubdomainPlatforms.some((platform) => hostname.endsWith(`.${platform}`));
-  return perUserSubdomain ? (index.byBareHost.get(hostname) ?? []) : [];
+  return perUserSubdomain ? index.byPerUserSubdomain(hostname) : [];
 }
 
 function warningSignsOf(url: ParsedUrl, shortener: boolean): WarningSign[] {
@@ -242,27 +288,27 @@ function isUnder(hostname: string, domains: readonly string[]): boolean {
   return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
 }
 
-type ListIndex = {
-  byUrl: Map<string, MaliciousEntry[]>;
-  byDomain: Map<string, MaliciousEntry[]>;
-  /** 只有網域、沒有路徑與埠號的紀錄（例如 `http://scam-shop.pages.dev`），以主機名稱為鍵 */
-  byBareHost: Map<string, MaliciousEntry[]>;
-};
+/** 惡意網址清單的比對索引；同一份陣列只建一次 */
+const indexCache = new WeakMap<readonly MaliciousEntry[], MaliciousIndex>();
 
-/** 惡意網址清單的比對索引；同一份清單只建一次 */
-const indexCache = new WeakMap<readonly MaliciousEntry[], ListIndex>();
-
-function indexOf(list: readonly MaliciousEntry[]): ListIndex {
+function indexOf(list: readonly MaliciousEntry[]): MaliciousIndex {
   let index = indexCache.get(list);
   if (!index) {
-    index = { byUrl: new Map(), byDomain: new Map(), byBareHost: new Map() };
+    const byUrl = new Map<string, MaliciousEntry[]>();
+    const byDomain = new Map<string, MaliciousEntry[]>();
+    const byPerUserSubdomain = new Map<string, MaliciousEntry[]>();
     for (const entry of list) {
-      const url = parseSingleUrl(entry.url);
-      if (!url) continue;
-      push(index.byUrl, url.matchKey, entry);
-      push(index.byDomain, url.hostname, entry);
-      if (url.matchKey === url.hostname) push(index.byBareHost, url.hostname, entry);
+      const keys = urlIndexKeys(entry.url);
+      if (!keys) continue;
+      push(byUrl, keys.url, entry);
+      if (keys.domain) push(byDomain, keys.domain, entry);
+      if (keys.perUserSubdomain) push(byPerUserSubdomain, keys.perUserSubdomain, entry);
     }
+    index = {
+      byUrl: (matchKey) => byUrl.get(matchKey) ?? [],
+      byDomain: (hostname) => byDomain.get(hostname) ?? [],
+      byPerUserSubdomain: (hostname) => byPerUserSubdomain.get(hostname) ?? [],
+    };
     indexCache.set(list, index);
   }
   return index;

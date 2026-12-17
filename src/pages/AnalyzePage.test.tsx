@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MaliciousList } from '../analysis/analyzeUrl';
+import { decodeMaliciousIndex, encodeMaliciousIndex } from '../data/maliciousIndexFile';
 import AnalyzePage from './AnalyzePage';
 
 const HOUR = 60 * 60 * 1000;
@@ -45,7 +46,8 @@ function listUpdatedAt(urlhaus: string | null, openphish: string | null = urlhau
 let loadFails: boolean;
 
 vi.mock('../data/loadMaliciousList', () => ({
-  loadMaliciousList: () => (loadFails ? Promise.reject(new Error('HTTP 404')) : Promise.resolve(fakeList)),
+  loadMaliciousList: () =>
+    loadFails ? Promise.reject(new Error('HTTP 404')) : Promise.resolve(decodeMaliciousIndex(encodeMaliciousIndex(fakeList))!),
 }));
 
 beforeEach(() => {

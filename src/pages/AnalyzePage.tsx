@@ -1,18 +1,18 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { analyzeUrl, listSources, type AnalysisResult, type MaliciousList } from '../analysis/analyzeUrl';
+import { analyzeUrl, listSources, type AnalysisResult, type IndexedMaliciousList } from '../analysis/analyzeUrl';
 import AnalysisReport from '../components/AnalysisReport';
 import { loadMaliciousList } from '../data/loadMaliciousList';
 import { buttonClass, disableableClass } from '../styles';
 import { formatTaipeiTime, isStale } from '../time';
 
 /** 清單的更新時間取最舊的來源：整份清單只算更新到最慢的那個來源 */
-function oldestUpdate(list: MaliciousList): string | null {
+function oldestUpdate(list: IndexedMaliciousList): string | null {
   const times = listSources.flatMap((source) => list.sourceUpdatedAt[source] ?? []);
   return times.length ? times.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null;
 }
 
 /** 超過 48 小時沒更新（或從未成功更新）的來源 */
-function staleSourcesOf(list: MaliciousList, now: number): string[] {
+function staleSourcesOf(list: IndexedMaliciousList, now: number): string[] {
   return listSources.filter((source) => {
     const updatedAt = list.sourceUpdatedAt[source];
     return !updatedAt || isStale(updatedAt, now);
@@ -26,7 +26,7 @@ function staleSourcesOf(list: MaliciousList, now: number): string[] {
 export default function AnalyzePage() {
   const [input, setInput] = useState('');
   const [analysis, setAnalysis] = useState<{ result: AnalysisResult; at: number } | null>(null);
-  const [list, setList] = useState<MaliciousList | null>(null);
+  const [list, setList] = useState<IndexedMaliciousList | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const inputId = useId();
   const hintId = useId();
@@ -54,7 +54,7 @@ export default function AnalyzePage() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!list) return;
-    setAnalysis({ result: analyzeUrl(input, list.entries), at: Date.now() });
+    setAnalysis({ result: analyzeUrl(input, list.index), at: Date.now() });
   }
 
   return (

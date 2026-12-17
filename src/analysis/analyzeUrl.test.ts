@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeMaliciousIndex, encodeMaliciousIndex } from '../data/maliciousIndexFile';
 import { analyzeUrl, type MaliciousEntry } from './analyzeUrl';
 
 /** 假的惡意網址清單：不依賴真實資料 */
@@ -379,5 +380,88 @@ describe('defang 輸出', () => {
 
   it('defang 後的網址不是可輸入的網址', () => {
     expect(analyzeUrl(analyzed('https://evil.example/login').defangedUrl, fakeList)).toEqual({ status: 'not-url' });
+  });
+});
+
+describe('二進位雜湊索引比對（MaliciousIndex）', () => {
+  const entries: MaliciousEntry[] = [
+    {
+      url: 'https://evil-login.example/pay',
+      source: 'URLhaus',
+      threat: 'malware',
+      firstSeen: '2026-11-13T00:00:00.000Z',
+      lastSeen: '2026-11-18T00:00:00.000Z',
+    },
+    {
+      url: 'https://evil-login.example/pay',
+      source: 'OpenPhish',
+      threat: 'phishing',
+      firstSeen: '2026-11-14T00:00:00.000Z',
+      lastSeen: '2026-11-15T00:00:00.000Z',
+    },
+    {
+      url: 'https://evil-login.example/other',
+      source: 'ThreatFox',
+      threat: 'malware',
+      firstSeen: '2026-11-01T00:00:00.000Z',
+      lastSeen: '2026-11-19T00:00:00.000Z',
+    },
+    {
+      url: 'https://drive.google.com/file/d/fake/view',
+      source: 'URLhaus',
+      threat: 'malware',
+      firstSeen: '2026-11-12T00:00:00.000Z',
+      lastSeen: '2026-11-16T00:00:00.000Z',
+    },
+    {
+      url: 'http://scam-shop.pages.dev',
+      source: 'ThreatFox',
+      threat: 'malware',
+      firstSeen: '2026-11-05T00:00:00.000Z',
+      lastSeen: '2026-11-17T00:00:00.000Z',
+    },
+    {
+      url: 'https://path-only.pages.dev/phish',
+      source: 'OpenPhish',
+      threat: 'phishing',
+      firstSeen: '2026-11-05T00:00:00.000Z',
+      lastSeen: '2026-11-17T00:00:00.000Z',
+    },
+    {
+      url: 'https://bit.ly/evil123',
+      source: 'URLhaus',
+      threat: 'malware',
+      firstSeen: '2026-11-10T00:00:00.000Z',
+      lastSeen: '2026-11-18T00:00:00.000Z',
+    },
+    {
+      url: 'http://192.168.0.1/admin',
+      source: 'URLhaus',
+      threat: 'malware',
+      firstSeen: '2026-11-10T00:00:00.000Z',
+      lastSeen: '2026-11-18T00:00:00.000Z',
+    },
+  ];
+  const decoded = decodeMaliciousIndex(
+    encodeMaliciousIndex({
+      sourceUpdatedAt: { URLhaus: '2026-12-10T00:00:00.000Z', OpenPhish: null, ThreatFox: null },
+      entries,
+    }),
+  )!;
+
+  it.each([
+    ['多來源完整網址命中', 'https://evil-login.example/pay'],
+    ['同網域其他路徑命中', 'https://evil-login.example/unknown'],
+    ['含 @ 仍比對完整網址並標警訊', 'https://bank.example@evil-login.example/pay'],
+    ['共用平台完整網址命中', 'https://drive.google.com/file/d/fake/view'],
+    ['共用平台同網域其他路徑查無紀錄', 'https://drive.google.com/file/d/normal/view'],
+    ['單人子網域整個子網域收錄時以網域命中', 'https://scam-shop.pages.dev/checkout'],
+    ['單人子網域只收錄特定路徑時其他路徑查無紀錄', 'https://path-only.pages.dev/home'],
+    ['短網址完整網址命中', 'https://bit.ly/evil123'],
+    ['短網址其他路徑只標可疑', 'https://bit.ly/other'],
+    ['IP 網址命中同時列出警訊', 'http://192.168.0.1/admin'],
+    ['查無紀錄', 'https://example.org/page'],
+  ])('%s（%s）：與原始陣列比對結果完全一致', (_, input) => {
+    expect(analyzeUrl(input, decoded.index)).toEqual(analyzeUrl(input, entries));
   });
 });
