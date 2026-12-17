@@ -41,7 +41,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 ```text
 觸發：cron-job.org 每天台灣 06:07（主要）、GitHub schedule（備援）、push 到 main
   ↓ deploy.yml
-  URLhaus + OpenPhish + ThreatFox  → build/malicious-list.ts → malicious-urls.json、stats.json
+  URLhaus + OpenPhish + ThreatFox  → build/malicious-list.ts → malicious-urls.json、malicious-index.bin、stats.json
   The Hacker News RSS → Gemini     → build/news.ts           → news.json
   CISA KEV                         → build/kev.ts            → kev.json
   ↓ vite build → GitHub Pages
@@ -73,11 +73,11 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 
 **做到哪一步**：規格中的功能都已完成並上線。最近完成的是 PR #51（#10：各頁標題與描述、無障礙收尾）。剩下清單載入效能（#34）。
 
-### TODO 1：#34 繼續改善惡意網址清單的載入（先請使用者決定做法）
+### TODO 1：#34 惡意網址清單二進位雜湊索引（待實測驗證後收尾）
 
-- **已完成**：新格式見 `src/data/maliciousListFile.ts`（也讀得懂舊格式）；清單載完前，網址分析頁會顯示載入提示。
-- **現況**：URLhaus 恢復後筆數增為 222,929 筆，檔案 27.0 MB（gzip 傳輸 3.8 MB），仍偏大。
-- **還沒做**：在手機或 DevTools 節流下量測第一次分析的時間。桌機上約 17 萬筆時，第一次分析建立比對索引約 0.5 秒（`analyzeUrl.ts` 的 `indexOf`），是可優化的地方。
+- **已完成**：新增二進位雜湊索引檔 `malicious-index.bin`（gzip 包裝的 `WTH1` 64-bit SHA-256 雜湊表，見 `src/data/maliciousIndexFile.ts`），瀏覽器改由 `loadMaliciousList.ts` 載入並自動解壓，直接交由 `analyzeUrl` 二分搜尋比對；`malicious-urls.json` 仍保留給每日 CI 的 `PREVIOUS_LIST_URL`（相容新舊格式）。
+- **本機實測（2026-12-17 線上 250,984 筆）**：瀏覽器下載檔從原始 28.90 MB（GitHub Pages gzip 4.18 MB）降至 **2.37 MB**（未壓縮二進位 3.51 MB）；Node 端 `DecompressionStream` 解壓＋解碼＋首次查詢從 ~421 ms 降至 **~36 ms**（首次 `analyzeUrl` 查詢從 369 ms 降至 **0.17 ms**），808 筆抽樣網址與網域變體比對結果 0 誤差。
+- **待驗證**：在手機或 DevTools Slow 4G＋CPU 4x 降速下實測改版前後的第一次分析時間，並補回 issue #34 完成條件。
 
 ### TODO 2：輪播指示線要不要加深（請使用者決定）
 
@@ -133,7 +133,7 @@ docs/agents/             issue tracker、標籤、領域文件的用法
 - **URLhaus 的網址含 Auth-Key**：不要把完整網址印進 log、issue 或 PR。
 - **本機看到「超過 48 小時沒有更新」、情資頁沒有內容是正常的**：佔位資料就是這樣。
 - **Tailwind 預設色盤已清空**（`--color-*: initial`）：`bg-white`、`text-gray-500` 等不會生效也不報錯，只能用 `src/index.css` 的 token。
-- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`、`maliciousListFile.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
+- **`build/` 由 Node 直接執行 TypeScript**：它載入的檔案（含 `src/analysis/`、`src/time.ts`、`src/data/kev.ts`、`news.ts`、`maliciousListFile.ts`、`maliciousIndexFile.ts`）匯入時要帶 `.ts` 副檔名，也不能用 `enum` 等需要轉譯的語法；`tsc` 不會擋。
 - **網站在子路徑 `/WhatTheHack/`**：資料檔路徑用 `import.meta.env.BASE_URL`，不要寫死 `/`。
 - **ThreatFox API** 最多只給近 7 天，所以掉出後自行保留 30 天。
 

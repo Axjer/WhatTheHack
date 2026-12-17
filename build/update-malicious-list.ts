@@ -1,6 +1,8 @@
 /**
- * 每日更新惡意網址清單：抓取 URLhaus、OpenPhish 與 ThreatFox，整理後寫到 public/data/malicious-urls.json，
- * 並把筆數寫到 public/data/stats.json（首頁數據卡用）。
+ * 每日更新惡意網址清單：抓取 URLhaus、OpenPhish 與 ThreatFox，整理後寫到：
+ * - public/data/malicious-urls.json（保留完整網址，供下次更新透過 PREVIOUS_LIST_URL 沿用與計算保留期）
+ * - public/data/malicious-index.bin（gzip 壓縮的 WTH1 二進位雜湊索引，供瀏覽器載入與比對）
+ * - public/data/stats.json（筆數統計，供首頁數據卡使用）
  * 由部署 workflow 在 build 前執行（`npm run update-list`）。
  *
  * 環境變數：
@@ -10,13 +12,17 @@
  * 任何來源失敗都不會讓這個腳本失敗：失敗的來源沿用上一份清單，網站照常部署。
  */
 import { writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { listSources } from '../src/analysis/analyzeUrl.ts';
+import { encodeMaliciousIndex } from '../src/data/maliciousIndexFile.ts';
 import { decodeMaliciousList, encodeMaliciousList } from '../src/data/maliciousListFile.ts';
 import type { StatsFile } from '../src/data/stats.ts';
 import { fetchText, readPrevious } from './fetch.ts';
 import { buildMaliciousList, uniqueUrlCount } from './malicious-list.ts';
 
 const OUTPUT = new URL('../public/data/malicious-urls.json', import.meta.url);
+/** 瀏覽器載入的二進位雜湊索引檔（預先以 gzip 壓縮，不依賴 CDN 對 .bin 的壓縮設定） */
+const INDEX_OUTPUT = new URL('../public/data/malicious-index.bin', import.meta.url);
 /** 首頁數據卡只讀這個小檔，不下載整份清單 */
 const STATS_OUTPUT = new URL('../public/data/stats.json', import.meta.url);
 /** URLhaus 的檔案大、下載速度不穩定，曾花超過 4 分鐘：每次最多等 8 分鐘，失敗再試一次（deploy.yml 的 job 上限 30 分鐘要容得下兩次） */
@@ -73,9 +79,13 @@ if (!list) {
   console.warn('所有來源都失敗，也沒有上一份清單：保留現有檔案，不覆蓋');
 } else {
   await writeFile(OUTPUT, `${JSON.stringify(encodeMaliciousList(list))}\n`);
+  const indexBytes = gzipSync(encodeMaliciousIndex(list), { level: 9 });
+  await writeFile(INDEX_OUTPUT, indexBytes);
   const stats: StatsFile = { maliciousUrlCount: uniqueUrlCount(list) };
   await writeFile(STATS_OUTPUT, `${JSON.stringify(stats)}\n`);
-  console.log(`惡意網址清單：共 ${list.entries.length} 筆紀錄（不重複的網址 ${stats.maliciousUrlCount} 個）`);
+  console.log(
+    `惡意網址清單：共 ${list.entries.length} 筆紀錄（不重複的網址 ${stats.maliciousUrlCount} 個），二進位索引 ${(indexBytes.length / 1024 / 1024).toFixed(2)} MB`,
+  );
   for (const source of listSources) {
     const count = list.entries.filter((entry) => entry.source === source).length;
     const updatedAt = list.sourceUpdatedAt[source];
