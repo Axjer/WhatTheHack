@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,8 +56,9 @@ beforeEach(() => {
   fakeList = listUpdatedAt(hoursAgo(1));
 });
 
-/** 渲染網址分析頁，並等清單載入完成 */
+/** 渲染網址分析頁，並等清單載入完成（這些測試關注判定報告，先略過 900ms 分析動畫） */
 async function setup() {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
   const user = userEvent.setup();
   render(
     <MemoryRouter>
@@ -82,6 +83,7 @@ const verdictCard = () => screen.getByRole('region', { name: /^判定結果：/ 
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('惡意網址清單的更新時間', () => {
@@ -350,5 +352,91 @@ describe('網址分析頁', () => {
     await analyze('https://evil-login.example/pay');
     await analyze('example.org');
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('查詢時的分析動畫', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function renderLoaded() {
+    render(
+      <MemoryRouter>
+        <AnalyzePage />
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    return screen.getByRole('textbox', { name: '要查詢的網址' });
+  }
+
+  it('按下查詢合法網址後，先顯示原生 SVG 分析動畫，900ms 後才顯示分析報告', async () => {
+    const input = await renderLoaded();
+    fireEvent.change(input, { target: { value: 'https://evil-login.example/pay' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('正在分析網址');
+    expect(status.querySelector('svg')).toBeInTheDocument();
+    // 動畫中也只顯示 defang 後的網址，不出現原始網址
+    expect(status.textContent).toContain('hxxps://evil-login[.]example/pay');
+    expect(status.textContent).not.toContain('evil-login.example');
+    expect(verdictHeading()).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(899);
+    });
+    expect(verdictHeading()).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
+    expect(verdictHeading()).toHaveFocus();
+  });
+
+  it('非網址輸入不播放分析動畫，立即顯示「請輸入網址」', async () => {
+    const input = await renderLoaded();
+    fireEvent.change(input, { target: { value: '這不是網址' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByText('請輸入網址')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查詢' })).toBeEnabled();
+  });
+
+  it('分析中按鈕停用並顯示「分析中…」；修改輸入內容會取消這次分析，不顯示過期結果', async () => {
+    const input = await renderLoaded();
+    fireEvent.change(input, { target: { value: 'https://evil-login.example/pay' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+
+    expect(screen.getByRole('button', { name: '分析中…' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('正在分析網址');
+
+    // 使用者在分析中途改動網址，取消這次待顯示的結果
+    fireEvent.change(input, { target: { value: 'https://example.org' } });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查詢' })).toBeEnabled();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(verdictHeading()).not.toBeInTheDocument();
+  });
+
+  it('使用者要求減少動態時，跳過分析等待直接顯示分析報告', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    const input = await renderLoaded();
+    fireEvent.change(input, { target: { value: 'https://evil-login.example/pay' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
+    expect(verdictHeading()).toHaveFocus();
   });
 });

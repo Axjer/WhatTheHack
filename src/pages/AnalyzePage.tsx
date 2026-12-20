@@ -1,9 +1,24 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { analyzeUrl, listSources, type AnalysisResult, type IndexedMaliciousList } from '../analysis/analyzeUrl';
+import {
+  analyzeUrl,
+  listSources,
+  type AnalysisResult,
+  type IndexedMaliciousList,
+  type UrlAnalysis,
+} from '../analysis/analyzeUrl';
 import AnalysisReport from '../components/AnalysisReport';
+import AnalyzingState from '../components/AnalyzingState';
 import { loadMaliciousList } from '../data/loadMaliciousList';
 import { buttonClass, disableableClass } from '../styles';
 import { formatTaipeiTime, isStale } from '../time';
+
+/** 查詢時播放原生 SVG 分析動畫的時間（毫秒），與 index.css 的 .analyze-anim-* 節奏一致 */
+const ANALYZE_DURATION_MS = 900;
+
+/** 使用者要求減少動態時，跳過人為等待直接呈現判定結果 */
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
 
 /** 清單的更新時間取最舊的來源：整份清單只算更新到最慢的那個來源 */
 function oldestUpdate(list: IndexedMaliciousList): string | null {
@@ -26,13 +41,15 @@ function staleSourcesOf(list: IndexedMaliciousList, now: number): string[] {
 export default function AnalyzePage() {
   const [input, setInput] = useState('');
   const [analysis, setAnalysis] = useState<{ result: AnalysisResult; at: number } | null>(null);
+  const [pending, setPending] = useState<{ result: UrlAnalysis; at: number } | null>(null);
   const [list, setList] = useState<IndexedMaliciousList | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
+  const isAnalyzing = pending !== null;
   const result = analysis?.result;
-  const notUrl = result?.status === 'not-url';
+  const notUrl = !isAnalyzing && result?.status === 'not-url';
   const listUpdatedAt = list && oldestUpdate(list);
   const staleSources = list ? staleSourcesOf(list, Date.now()) : [];
 
@@ -51,10 +68,26 @@ export default function AnalyzePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      setAnalysis(pending);
+      setPending(null);
+    }, ANALYZE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!list) return;
-    setAnalysis({ result: analyzeUrl(input, list.index), at: Date.now() });
+    if (!list || isAnalyzing) return;
+    const next = { result: analyzeUrl(input, list.index), at: Date.now() };
+    if (next.result.status !== 'analyzed' || prefersReducedMotion()) {
+      setPending(null);
+      setAnalysis(next);
+      return;
+    }
+    setAnalysis(null);
+    setPending({ result: next.result, at: next.at });
   }
 
   return (
@@ -79,17 +112,20 @@ export default function AnalyzePage() {
               spellCheck={false}
               placeholder="https://example.com"
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => {
+                setInput(event.target.value);
+                if (pending) setPending(null);
+              }}
               aria-invalid={notUrl}
               aria-describedby={notUrl ? `${errorId} ${hintId}` : hintId}
               className="min-w-0 flex-1 rounded-lg border border-text-primary/20 bg-surface px-4 py-2.5 font-mono transition duration-200 placeholder:text-text-secondary hover:border-text-primary/40 outline-hidden focus-visible:border-text-primary"
             />
             <button
               type="submit"
-              disabled={!list}
+              disabled={!list || isAnalyzing}
               className={`${buttonClass('primary', 'md')} ${disableableClass} shrink-0 px-6`}
             >
-              查詢
+              {isAnalyzing ? '分析中…' : '查詢'}
             </button>
           </div>
           <p id={hintId} className="mt-2 text-sm text-text-secondary">
@@ -144,7 +180,11 @@ export default function AnalyzePage() {
         </form>
       </section>
 
-      {result?.status === 'analyzed' && <AnalysisReport result={result} now={analysis!.at} />}
+      {pending ? (
+        <AnalyzingState defangedUrl={pending.result.defangedUrl} />
+      ) : (
+        result?.status === 'analyzed' && <AnalysisReport result={result} now={analysis!.at} />
+      )}
     </div>
   );
 }

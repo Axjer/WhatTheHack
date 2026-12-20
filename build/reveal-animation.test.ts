@@ -98,3 +98,14 @@ describe('主視覺輪播', () => {
     }
   });
 });
+
+describe('網址分析查詢動畫', () => {
+  it('原生 SVG 分析動畫只在使用者未要求減少動態時播放', () => {
+    const contexts = enclosingAtRules(css, /\.analyze-anim-/);
+
+    expect(contexts.length).toBeGreaterThan(0);
+    for (const atRules of contexts) {
+      expect(atRules).toContain('@media (prefers-reduced-motion: no-preference)');
+    }
+  });
+});
