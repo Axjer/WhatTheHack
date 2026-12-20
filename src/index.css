@@ -234,3 +234,128 @@
     background-position: -50% 0;
   }
 }
+
+/*
+ * 網址分析頁查詢時的原生 SVG 分析動畫（AnalyzingState）：
+ * 只在使用者未要求減少動態時播放；減少動態時顯示靜止的完整圖示（元件端亦會跳過等待直接呈現報告）。
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .analyze-anim-beam {
+    animation: analyze-beam 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+
+  .analyze-anim-lens {
+    animation: analyze-lens 0.82s cubic-bezier(0.35, 0, 0.2, 1) both;
+  }
+
+  .analyze-anim-segment {
+    animation: analyze-segment 0.3s ease-out both;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .analyze-anim-trace {
+    animation: analyze-trace 0.28s ease-out both;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .analyze-anim-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: analyze-dot 0.22s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+    animation-delay: var(--delay, 0s);
+  }
+
+  .analyze-anim-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: analyze-ring 0.32s ease-out both;
+    animation-delay: var(--delay, 0s);
+  }
+}
+
+@keyframes analyze-beam {
+  from {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(242px);
+  }
+}
+
+@keyframes analyze-lens {
+  from {
+    opacity: 0;
+    transform: translateX(-84px);
+  }
+  14% {
+    opacity: 1;
+    transform: translateX(-72px);
+  }
+  48% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  64% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  90% {
+    opacity: 1;
+    transform: translateX(80px);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(90px);
+  }
+}
+
+@keyframes analyze-segment {
+  from {
+    opacity: 0.3;
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.65;
+  }
+}
+
+@keyframes analyze-trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes analyze-dot {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes analyze-ring {
+  from {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}

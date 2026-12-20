@@ -1,9 +1,20 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { analyzeUrl, listSources, type AnalysisResult, type IndexedMaliciousList } from '../analysis/analyzeUrl';
+import {
+  analyzeUrl,
+  listSources,
+  type AnalysisResult,
+  type IndexedMaliciousList,
+  type UrlAnalysis,
+} from '../analysis/analyzeUrl';
 import AnalysisReport from '../components/AnalysisReport';
+import AnalyzingState from '../components/AnalyzingState';
 import { loadMaliciousList } from '../data/loadMaliciousList';
+import { prefersReducedMotion } from '../motion';
 import { buttonClass, disableableClass } from '../styles';
 import { formatTaipeiTime, isStale } from '../time';
+
+/** 查詢時播放原生 SVG 分析動畫的時間（毫秒），略大於 index.css 中 .analyze-anim-* 總長（880ms）以免結尾被截斷 */
+const ANALYZE_DURATION_MS = 900;
 
 /** 清單的更新時間取最舊的來源：整份清單只算更新到最慢的那個來源 */
 function oldestUpdate(list: IndexedMaliciousList): string | null {
@@ -26,13 +37,15 @@ function staleSourcesOf(list: IndexedMaliciousList, now: number): string[] {
 export default function AnalyzePage() {
   const [input, setInput] = useState('');
   const [analysis, setAnalysis] = useState<{ result: AnalysisResult; at: number } | null>(null);
+  const [pending, setPending] = useState<{ result: UrlAnalysis; at: number } | null>(null);
   const [list, setList] = useState<IndexedMaliciousList | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const inputId = useId();
   const hintId = useId();
   const errorId = useId();
+  const isAnalyzing = pending !== null;
   const result = analysis?.result;
-  const notUrl = result?.status === 'not-url';
+  const notUrl = !isAnalyzing && result?.status === 'not-url';
   const listUpdatedAt = list && oldestUpdate(list);
   const staleSources = list ? staleSourcesOf(list, Date.now()) : [];
 
@@ -51,14 +64,30 @@ export default function AnalyzePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      setAnalysis(pending);
+      setPending(null);
+    }, ANALYZE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!list) return;
-    setAnalysis({ result: analyzeUrl(input, list.index), at: Date.now() });
+    if (!list || isAnalyzing) return;
+    const next = { result: analyzeUrl(input, list.index), at: Date.now() };
+    if (next.result.status !== 'analyzed' || prefersReducedMotion()) {
+      setPending(null);
+      setAnalysis(next);
+      return;
+    }
+    setAnalysis(null);
+    setPending({ result: next.result, at: next.at });
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 md:gap-6 md:px-6 md:py-12">
+    <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-6 md:px-6 md:py-12">
       <section aria-labelledby="analyze-title" className="rounded-xl bg-surface-raised p-5 shadow-sm md:p-6">
         <h1 id="analyze-title">網址分析</h1>
         <p className="mt-1 text-text-secondary">貼上可疑網址，我們會比對公開的惡意網址資料</p>
@@ -79,17 +108,20 @@ export default function AnalyzePage() {
               spellCheck={false}
               placeholder="https://example.com"
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => {
+                setInput(event.target.value);
+                if (pending) setPending(null);
+              }}
               aria-invalid={notUrl}
               aria-describedby={notUrl ? `${errorId} ${hintId}` : hintId}
               className="min-w-0 flex-1 rounded-lg border border-text-primary/20 bg-surface px-4 py-2.5 font-mono transition duration-200 placeholder:text-text-secondary hover:border-text-primary/40 outline-hidden focus-visible:border-text-primary"
             />
             <button
               type="submit"
-              disabled={!list}
-              className={`${buttonClass('primary', 'md')} ${disableableClass} shrink-0 px-6`}
+              disabled={!list || isAnalyzing}
+              className={`${buttonClass('primary', 'md')} ${disableableClass} min-w-28 shrink-0 px-6`}
             >
-              查詢
+              {isAnalyzing ? '分析中…' : '查詢'}
             </button>
           </div>
           <p id={hintId} className="mt-2 text-sm text-text-secondary">
@@ -144,7 +176,15 @@ export default function AnalyzePage() {
         </form>
       </section>
 
-      {result?.status === 'analyzed' && <AnalysisReport result={result} now={analysis!.at} />}
+      {/* 固定存在於 DOM 的 live region，讓輔助科技在切換成「正在分析網址…」時可靠朗讀 */}
+      <div aria-live="polite" className={pending ? 'mt-4 md:mt-6' : undefined}>
+        {pending && <AnalyzingState defangedUrl={pending.result.defangedUrl} />}
+      </div>
+      {!pending && result?.status === 'analyzed' && (
+        <div className="mt-4 md:mt-6">
+          <AnalysisReport result={result} now={analysis!.at} />
+        </div>
+      )}
     </div>
   );
 }

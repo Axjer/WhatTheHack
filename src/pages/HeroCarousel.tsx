@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowIcon } from '../components/ArrowIcon';
+import { animationDelay as delay, prefersReducedMotion } from '../motion';
 import { buttonClass, interactiveClass } from '../styles';
 import { verdictLight } from '../verdictLight';
 
@@ -11,11 +12,6 @@ import { verdictLight } from '../verdictLight';
  * 使用者要求減少動態時，插畫直接顯示最終畫面。
  * 插畫內的尺寸用 cqi（插畫寬度的百分比；插畫是 @container），任何寬度下比例都一樣。
  */
-
-/** 動畫延遲（CSS 變數 --delay），讓同一張插畫裡的元素依序出現 */
-function delay(seconds: number): CSSProperties {
-  return { '--delay': `${seconds}s` } as CSSProperties;
-}
 
 /** 第一張插畫：網址卡片被掃描線掃過，放大鏡停在「@」上，接著浮現「可疑」的風險提示 */
 function UrlScanIllustration() {
@@ -264,11 +260,6 @@ const swipeThreshold = 50;
 
 /** 插畫動畫播完後，停留這麼久（毫秒）再自動換下一張 */
 const autoAdvanceDelay = 8_000;
-
-/** 使用者要求減少動態時不自動換張 */
-function prefersReducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-}
 
 /** 焦點是不是用鍵盤移進來的（滑鼠點按鈕留下的焦點不算） */
 function isKeyboardFocus(element: EventTarget) {
