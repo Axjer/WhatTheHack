@@ -9,16 +9,12 @@ import {
 import AnalysisReport from '../components/AnalysisReport';
 import AnalyzingState from '../components/AnalyzingState';
 import { loadMaliciousList } from '../data/loadMaliciousList';
+import { prefersReducedMotion } from '../motion';
 import { buttonClass, disableableClass } from '../styles';
 import { formatTaipeiTime, isStale } from '../time';
 
-/** 查詢時播放原生 SVG 分析動畫的時間（毫秒），與 index.css 的 .analyze-anim-* 節奏一致 */
+/** 查詢時播放原生 SVG 分析動畫的時間（毫秒），略大於 index.css 中 .analyze-anim-* 總長（880ms）以免結尾被截斷 */
 const ANALYZE_DURATION_MS = 900;
-
-/** 使用者要求減少動態時，跳過人為等待直接呈現判定結果 */
-function prefersReducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-}
 
 /** 清單的更新時間取最舊的來源：整份清單只算更新到最慢的那個來源 */
 function oldestUpdate(list: IndexedMaliciousList): string | null {
@@ -91,7 +87,7 @@ export default function AnalyzePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 md:gap-6 md:px-6 md:py-12">
+    <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-6 md:px-6 md:py-12">
       <section aria-labelledby="analyze-title" className="rounded-xl bg-surface-raised p-5 shadow-sm md:p-6">
         <h1 id="analyze-title">網址分析</h1>
         <p className="mt-1 text-text-secondary">貼上可疑網址，我們會比對公開的惡意網址資料</p>
@@ -123,7 +119,7 @@ export default function AnalyzePage() {
             <button
               type="submit"
               disabled={!list || isAnalyzing}
-              className={`${buttonClass('primary', 'md')} ${disableableClass} shrink-0 px-6`}
+              className={`${buttonClass('primary', 'md')} ${disableableClass} min-w-28 shrink-0 px-6`}
             >
               {isAnalyzing ? '分析中…' : '查詢'}
             </button>
@@ -180,10 +176,14 @@ export default function AnalyzePage() {
         </form>
       </section>
 
-      {pending ? (
-        <AnalyzingState defangedUrl={pending.result.defangedUrl} />
-      ) : (
-        result?.status === 'analyzed' && <AnalysisReport result={result} now={analysis!.at} />
+      {/* 固定存在於 DOM 的 live region，讓輔助科技在切換成「正在分析網址…」時可靠朗讀 */}
+      <div aria-live="polite" className={pending ? 'mt-4 md:mt-6' : undefined}>
+        {pending && <AnalyzingState defangedUrl={pending.result.defangedUrl} />}
+      </div>
+      {!pending && result?.status === 'analyzed' && (
+        <div className="mt-4 md:mt-6">
+          <AnalysisReport result={result} now={analysis!.at} />
+        </div>
       )}
     </div>
   );

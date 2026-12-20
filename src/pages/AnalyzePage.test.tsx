@@ -56,9 +56,14 @@ beforeEach(() => {
   fakeList = listUpdatedAt(hoursAgo(1));
 });
 
+/** 模擬使用者開啟「減少動態效果」偏好 */
+function mockReducedMotion() {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+}
+
 /** 渲染網址分析頁，並等清單載入完成（這些測試關注判定報告，先略過 900ms 分析動畫） */
 async function setup() {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+  mockReducedMotion();
   const user = userEvent.setup();
   render(
     <MemoryRouter>
@@ -429,8 +434,24 @@ describe('查詢時的分析動畫', () => {
     expect(verdictHeading()).not.toBeInTheDocument();
   });
 
+  it('分析中再次送出表單（例如在輸入框按 Enter）不會重置計時器或重複觸發', async () => {
+    const input = await renderLoaded();
+    fireEvent.change(input, { target: { value: 'https://evil-login.example/pay' } });
+    fireEvent.click(screen.getByRole('button', { name: '查詢' }));
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    fireEvent.submit(input.closest('form')!);
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(verdictHeading()!.textContent).toBe('判定結果：已知惡意');
+  });
+
   it('使用者要求減少動態時，跳過分析等待直接顯示分析報告', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    mockReducedMotion();
     const input = await renderLoaded();
     fireEvent.change(input, { target: { value: 'https://evil-login.example/pay' } });
     fireEvent.click(screen.getByRole('button', { name: '查詢' }));

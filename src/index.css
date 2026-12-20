@@ -241,34 +241,34 @@
  */
 @media (prefers-reduced-motion: no-preference) {
   .analyze-anim-beam {
-    animation: analyze-beam 0.72s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation: analyze-beam 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
   }
 
   .analyze-anim-lens {
-    animation: analyze-lens 0.84s cubic-bezier(0.35, 0, 0.2, 1) both;
+    animation: analyze-lens 0.82s cubic-bezier(0.35, 0, 0.2, 1) both;
   }
 
   .analyze-anim-segment {
-    animation: analyze-segment 0.34s ease-out both;
+    animation: analyze-segment 0.3s ease-out both;
     animation-delay: var(--delay, 0s);
   }
 
   .analyze-anim-trace {
-    animation: analyze-trace 0.32s ease-out both;
+    animation: analyze-trace 0.28s ease-out both;
     animation-delay: var(--delay, 0s);
   }
 
   .analyze-anim-dot {
     transform-box: fill-box;
     transform-origin: center;
-    animation: analyze-dot 0.24s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+    animation: analyze-dot 0.22s cubic-bezier(0.3, 1.4, 0.5, 1) both;
     animation-delay: var(--delay, 0s);
   }
 
   .analyze-anim-ring {
     transform-box: fill-box;
     transform-origin: center;
-    animation: analyze-ring 0.42s ease-out both;
+    animation: analyze-ring 0.32s ease-out both;
     animation-delay: var(--delay, 0s);
   }
 }

@@ -1,8 +1,5 @@
-import { useId, type CSSProperties } from 'react';
-
-function delay(seconds: number): CSSProperties {
-  return { '--delay': `${seconds}s` } as CSSProperties;
-}
+import { useId } from 'react';
+import { animationDelay as delay } from '../motion';
 
 /** 驗證分枝路徑：從網址列底部連到三個情資來源節點（URLhaus、OpenPhish、ThreatFox） */
 const branchPaths = [
@@ -31,9 +28,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
   return (
     <section
       role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="flex flex-col items-center rounded-xl bg-surface-raised px-5 py-7 text-center shadow-sm md:px-6 md:py-9"
+      className="flex flex-col items-center rounded-xl bg-surface-raised px-6 py-8 text-center shadow-sm md:py-10"
     >
       <svg
         aria-hidden="true"
@@ -63,7 +58,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
               strokeWidth="1.75"
               strokeLinecap="round"
               className="analyze-anim-trace"
-              style={delay(0.16 + index * 0.12)}
+              style={delay(0.14 + index * 0.1)}
             />
           </g>
         ))}
@@ -78,7 +73,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
               stroke="var(--color-primary)"
               strokeWidth="1.5"
               className="analyze-anim-ring opacity-0"
-              style={delay(0.42 + index * 0.12)}
+              style={delay(0.36 + index * 0.1)}
             />
             <circle
               cx={cx}
@@ -95,7 +90,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
               r="4"
               fill="var(--color-primary)"
               className="analyze-anim-dot"
-              style={delay(0.42 + index * 0.12)}
+              style={delay(0.36 + index * 0.1)}
             />
             <rect
               x={cx - 14}
@@ -145,7 +140,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
             fill="var(--color-navy)"
             fillOpacity="0.55"
             className="analyze-anim-segment opacity-65"
-            style={delay(0.28)}
+            style={delay(0.26)}
           />
           <circle cx="185" cy="32" r="2" fill="var(--color-primary)" fillOpacity="0.25" />
           <rect
@@ -157,7 +152,7 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
             fill="var(--color-primary)"
             fillOpacity="0.5"
             className="analyze-anim-segment opacity-65"
-            style={delay(0.52)}
+            style={delay(0.48)}
           />
 
           {/* 由左往右掃過網址列的光束 */}
@@ -196,8 +191,8 @@ export default function AnalyzingState({ defangedUrl }: AnalyzingStateProps) {
         </g>
       </svg>
 
-      <p className="mt-5 text-lg font-bold text-text-primary">正在分析網址…</p>
-      <p className="mt-2 max-w-full rounded-lg border border-text-primary/10 bg-surface-sunken px-3.5 py-1.5 font-mono text-sm break-all text-text-primary">
+      <p className="mt-6 text-lg font-bold text-text-primary">正在分析網址…</p>
+      <p className="mt-2 max-w-full rounded-lg border border-text-primary/10 bg-surface-sunken px-4 py-2 font-mono text-sm break-all text-text-primary">
         {defangedUrl}
       </p>
       <p className="mt-2 text-sm text-text-secondary">正在比對惡意網址清單並檢查網址警訊</p>
